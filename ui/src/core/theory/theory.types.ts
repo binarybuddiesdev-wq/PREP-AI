@@ -93,4 +93,9 @@ export interface ITheoryScoreTrendPoint {
 export interface ITheoryStats {
   dailySessions: { used: number; limit: number };
   questionsPerSession: number;
+  localTestMode?: {
+    available: boolean;
+    active: boolean;
+    maxQuestionsPerSession: number;
+  };
 }

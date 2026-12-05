@@ -2,7 +2,7 @@ import ky, { HTTPError } from 'ky';
 import type { ApiClient, ICreateApiClientInput } from './apiClient.types';
 
 export const createApiClient = (input: ICreateApiClientInput): ApiClient => {
-  const { baseUrl, getToken, fetchImplementation } = input;
+  const { baseUrl, getToken, fetchImplementation, localTestMode = false } = input;
 
   return ky.create({
     prefix: `${baseUrl}/api/v1`,
@@ -11,6 +11,7 @@ export const createApiClient = (input: ICreateApiClientInput): ApiClient => {
       beforeRequest: [
         async ({ request }) => {
           const token = await getToken();
+          if (localTestMode) request.headers.set('X-PrepAI-Test-Mode', 'true');
           if (token) {
             request.headers.set('Authorization', `Bearer ${token}`);
           }

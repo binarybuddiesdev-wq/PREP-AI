@@ -25,4 +25,10 @@ export interface ISettingsPlanPanelProps {
   role: string;
   usage: ISettingsPlanUsageProps;
   billing: ISettingsPlanBillingProps;
+  localTestMode?: {
+    available: boolean;
+    isEnabled: boolean;
+    maxQuestionsPerSession: number;
+    onChange: (enabled: boolean) => void;
+  };
 }

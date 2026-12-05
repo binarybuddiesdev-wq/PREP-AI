@@ -19,6 +19,7 @@ import {
   useTheoryPracticeReader,
   useTheoryPracticeSession,
   useTheoryStatsReader,
+  useLocalTestMode,
   useUserReader,
 } from '@/logic';
 
@@ -32,12 +33,14 @@ export const PracticePage = () => {
   const { topicsQuery, weakAreasQuery } = useTheoryPracticeReader();
   const pdfSourcesQuery = usePdfSourcesReader();
   const practice = useTheoryPracticeSession();
+  const { isEnabled: isLocalTestModeEnabled } = useLocalTestMode();
   const theoryStatsQuery = useTheoryStatsReader(!practice.session && !practice.completedSession);
   const isTheoryStatsAuthExpired =
     theoryStatsQuery.isError && getHttpStatus(theoryStatsQuery.error) === 401;
   const [mode, setMode] = useState<PracticeMode>('topic');
   const [topicId, setTopicId] = useState('');
   const [difficulty, setDifficulty] = useState<TheoryDifficulty>('Mid');
+  const [testQuestionCount, setTestQuestionCount] = useState(10);
   const [selectedPdfIds, setSelectedPdfIds] = useState<string[]>([]);
   const difficultyWasChanged = useRef(false);
   const pdfSelectionWasInitialized = useRef(false);
@@ -97,10 +100,19 @@ export const PracticePage = () => {
     userQuery.data?.role ?? 'USER'
   );
   const preferredSessionLength = settingsQuery.data?.preferences?.sessionLength;
+  const isLocalTestMode =
+    isLocalTestModeEnabled && theoryStatsQuery.data?.localTestMode?.available === true;
+  const maxQuestionsPerSession = isLocalTestMode
+    ? (theoryStatsQuery.data?.localTestMode?.maxQuestionsPerSession ?? planQuestionLimit)
+    : planQuestionLimit;
   const isSupportedSessionLength = [5, 10, 15, 20].includes(preferredSessionLength as number);
   const totalQuestions = Math.min(
-    isSupportedSessionLength ? (preferredSessionLength as number) : planQuestionLimit,
-    planQuestionLimit
+    isLocalTestMode
+      ? testQuestionCount
+      : isSupportedSessionLength
+        ? (preferredSessionLength as number)
+        : planQuestionLimit,
+    maxQuestionsPerSession
   );
 
   const createSessionBody = (): IStartTheorySessionBody => ({
@@ -348,6 +360,8 @@ export const PracticePage = () => {
         topicId={topicId}
         difficulty={difficulty}
         totalQuestions={totalQuestions}
+        isLocalTestMode={isLocalTestMode}
+        maxQuestionsPerSession={maxQuestionsPerSession}
         isPremium={isPremium}
         dailySessions={theoryStatsQuery.data?.dailySessions ?? null}
         isDailySessionsLoading={theoryStatsQuery.isPending}
@@ -385,6 +399,9 @@ export const PracticePage = () => {
           difficultyWasChanged.current = true;
           setDifficulty(nextDifficulty);
         }}
+        onTestQuestionCountChange={(count) =>
+          setTestQuestionCount(Math.max(1, Math.min(maxQuestionsPerSession, Math.floor(count))))
+        }
         onStart={handleStart}
       />
     </div>

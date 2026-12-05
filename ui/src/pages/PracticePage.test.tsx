@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   useUserReader: vi.fn(),
   useTheoryPracticeReader: vi.fn(),
   useTheoryStatsReader: vi.fn(),
+  useLocalTestMode: vi.fn(),
   usePdfSourcesReader: vi.fn(),
   useSettingsReader: vi.fn(),
   useTheoryPracticeSession: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('@/logic', () => ({
   useUserReader: mocks.useUserReader,
   useTheoryPracticeReader: mocks.useTheoryPracticeReader,
   useTheoryStatsReader: mocks.useTheoryStatsReader,
+  useLocalTestMode: mocks.useLocalTestMode,
   usePdfSourcesReader: mocks.usePdfSourcesReader,
   useSettingsReader: mocks.useSettingsReader,
   useTheoryPracticeSession: mocks.useTheoryPracticeSession,
@@ -86,6 +88,7 @@ describe('PracticePage', () => {
       user: { id: 'clerk-one' },
     });
     mocks.useUserReader.mockReturnValue({ isPending: false, isError: false, data: user });
+    mocks.useLocalTestMode.mockReturnValue({ isEnabled: false, setEnabled: vi.fn() });
     mocks.useTheoryPracticeReader.mockReturnValue({
       topicsQuery: { data: [topic], isPending: false, isError: false, refetch: vi.fn() },
       weakAreasQuery: { data: [weakArea], isPending: false, isError: false, refetch: vi.fn() },
@@ -332,6 +335,35 @@ describe('PracticePage', () => {
       pdfIds: ['pdf-one'],
       difficulty: 'Senior',
       totalQuestions: 5,
+    });
+  });
+
+  it('allows a bounded custom question count when local test mode is enabled', async () => {
+    const userEventInstance = userEvent.setup();
+    mocks.useLocalTestMode.mockReturnValue({ isEnabled: true, setEnabled: vi.fn() });
+    mocks.useTheoryStatsReader.mockReturnValue({
+      data: {
+        dailySessions: { used: 3, limit: 1000 },
+        questionsPerSession: 100,
+        localTestMode: { available: true, active: true, maxQuestionsPerSession: 100 },
+      },
+      isPending: false,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+    renderPracticePage();
+
+    const countInput = screen.getByRole('combobox', { name: 'Test session question count' });
+    await userEventInstance.selectOptions(countInput, '47');
+    expect(countInput).toHaveValue('47');
+    await userEventInstance.click(screen.getByRole('button', { name: /Start practice/ }));
+
+    expect(mocks.startPractice).toHaveBeenCalledWith({
+      mode: 'topic',
+      topicId: 'topic-react',
+      difficulty: 'Mid',
+      totalQuestions: 47,
     });
   });
 

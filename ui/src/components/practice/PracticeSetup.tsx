@@ -41,6 +41,8 @@ export const PracticeSetup = (props: IPracticeSetupProps) => {
     topicId,
     difficulty,
     totalQuestions,
+    isLocalTestMode,
+    maxQuestionsPerSession,
     isPremium,
     dailySessions,
     isDailySessionsLoading,
@@ -67,6 +69,7 @@ export const PracticeSetup = (props: IPracticeSetupProps) => {
     onModeChange,
     onTopicChange,
     onDifficultyChange,
+    onTestQuestionCountChange,
     onStart,
   } = props;
 
@@ -148,6 +151,28 @@ export const PracticeSetup = (props: IPracticeSetupProps) => {
       </section>
 
       <section className="app-shell-panel rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-6">
+        {isLocalTestMode ? (
+          <label className="mb-5 flex max-w-xs flex-col gap-2 text-sm font-medium text-[var(--text)]">
+            Test session question count
+            <select
+              aria-label="Test session question count"
+              value={totalQuestions}
+              onChange={(event) => onTestQuestionCountChange(Number(event.currentTarget.value))}
+              className="min-h-10 rounded-lg border border-[var(--border2)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              {Array.from({ length: maxQuestionsPerSession }, (_, index) => index + 1).map(
+                (count) => (
+                  <option key={count} value={count}>
+                    {count} questions
+                  </option>
+                )
+              )}
+            </select>
+            <span className="text-xs font-normal text-[var(--dim)]">
+              Choose between 1 and {maxQuestionsPerSession} questions for this test session.
+            </span>
+          </label>
+        ) : null}
         {mode === 'topic' ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2">

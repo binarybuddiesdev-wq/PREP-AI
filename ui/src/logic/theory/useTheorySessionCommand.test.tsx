@@ -6,12 +6,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { theoryKeys } from './theory.keys';
 import { useTheorySessionCommand } from './useTheorySessionCommand';
 
-const mocks = vi.hoisted(() => ({ startTheorySession: vi.fn() }));
+const mocks = vi.hoisted(() => ({ startTheorySession: vi.fn(), localTestMode: false }));
 
 vi.mock('@/service/api', () => ({ startTheorySession: mocks.startTheorySession }));
 vi.mock('../api', () => ({ useApiClient: () => ({}) }));
 vi.mock('../auth', () => ({
   useSessionReader: () => ({ isLoaded: true, isSignedIn: true, user: { id: 'clerk-one' } }),
+}));
+vi.mock('../localTestMode', () => ({
+  useLocalTestMode: () => ({ isEnabled: mocks.localTestMode }),
 }));
 
 const createWrapper = (queryClient: QueryClient) => {
@@ -72,5 +75,26 @@ describe('useTheorySessionCommand', () => {
     await waitFor(() => {
       expect(queryClient.getQueryState(statsKey)?.isInvalidated).toBe(true);
     });
+  });
+
+  it('invalidates local test usage after starting a local test session', async () => {
+    mocks.localTestMode = true;
+    const queryClient = new QueryClient();
+    const statsKey = theoryKeys.stats('clerk-one', true);
+    queryClient.setQueryData(statsKey, {
+      dailySessions: { used: 0, limit: 1000 },
+      questionsPerSession: 100,
+    });
+    mocks.startTheorySession.mockResolvedValue({ data: { id: 'session-one' } });
+    const { result } = renderHook(() => useTheorySessionCommand(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await result.current.mutateAsync(sessionRequest);
+
+    await waitFor(() => {
+      expect(queryClient.getQueryState(statsKey)?.isInvalidated).toBe(true);
+    });
+    mocks.localTestMode = false;
   });
 });

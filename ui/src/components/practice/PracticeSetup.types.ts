@@ -13,6 +13,8 @@ export interface IPracticeSetupProps {
   topicId: string;
   difficulty: TheoryDifficulty;
   totalQuestions: number;
+  isLocalTestMode: boolean;
+  maxQuestionsPerSession: number;
   isPremium: boolean;
   dailySessions: ITheoryStats['dailySessions'] | null;
   isDailySessionsLoading: boolean;
@@ -39,5 +41,6 @@ export interface IPracticeSetupProps {
   onModeChange: (mode: PracticeMode) => void;
   onTopicChange: (topicId: string) => void;
   onDifficultyChange: (difficulty: TheoryDifficulty) => void;
+  onTestQuestionCountChange: (count: number) => void;
   onStart: () => void;
 }

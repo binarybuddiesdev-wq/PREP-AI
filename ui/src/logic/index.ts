@@ -3,6 +3,7 @@ export * from './auth';
 export * from './coding';
 export * from './dashboard';
 export * from './notifications';
+export * from './localTestMode';
 export * from './payment';
 export * from './search';
 export * from './feedback';

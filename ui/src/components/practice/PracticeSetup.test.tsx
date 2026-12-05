@@ -59,6 +59,8 @@ const createProps = (overrides: Partial<IPracticeSetupProps> = {}): IPracticeSet
   topicId: '',
   difficulty: 'Mid',
   totalQuestions: 10,
+  isLocalTestMode: false,
+  maxQuestionsPerSession: 100,
   isPremium: false,
   dailySessions: null,
   isDailySessionsLoading: false,
@@ -85,11 +87,26 @@ const createProps = (overrides: Partial<IPracticeSetupProps> = {}): IPracticeSet
   onModeChange: vi.fn(),
   onTopicChange: vi.fn(),
   onDifficultyChange: vi.fn(),
+  onTestQuestionCountChange: vi.fn(),
   onStart: vi.fn(),
   ...overrides,
 });
 
 describe('PracticeSetup', () => {
+  it('shows a bounded question count field only in local test mode', async () => {
+    const user = userEvent.setup();
+    const onTestQuestionCountChange = vi.fn();
+    render(
+      <PracticeSetup {...createProps({ isLocalTestMode: true, onTestQuestionCountChange })} />
+    );
+
+    const input = screen.getByRole('combobox', { name: 'Test session question count' });
+    expect(screen.getByRole('option', { name: '100 questions' })).toBeInTheDocument();
+    await user.selectOptions(input, '45');
+
+    expect(onTestQuestionCountChange).toHaveBeenLastCalledWith(45);
+  });
+
   it('uses the reference Practice Session heading and subtitle scale', () => {
     render(<PracticeSetup {...createProps()} />);
 

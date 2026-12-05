@@ -72,6 +72,25 @@ describe('SettingsPlanPanel', () => {
     expect(screen.getAllByText('More questions per session')).toHaveLength(2);
   });
 
+  it('shows the local test mode toggle only when the server enables it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const props = makeProps({
+      localTestMode: {
+        available: true,
+        isEnabled: false,
+        maxQuestionsPerSession: 100,
+        onChange,
+      },
+    });
+    render(<SettingsPlanPanel {...props} />);
+
+    expect(screen.getByText(/Admin access is not changed/)).toBeVisible();
+    await user.click(screen.getByRole('checkbox', { name: /Enable local test mode/ }));
+
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
   it('shows administrative access without offering purchase or cancellation controls', () => {
     render(<SettingsPlanPanel {...makeProps({ role: 'ADMIN' })} />);
 

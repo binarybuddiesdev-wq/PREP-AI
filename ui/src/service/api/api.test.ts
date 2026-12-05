@@ -52,6 +52,32 @@ describe('createApiClient', () => {
     expect(sentRequest(fetchImplementation).headers.has('Authorization')).toBe(false);
   });
 
+  it('sends the local test mode header only when explicitly enabled', async () => {
+    let sentRequest: Request | undefined;
+    const fetchImplementation = vi.fn(async (request: Request) => {
+      sentRequest = request;
+      return jsonResponse({ data: {} });
+    });
+    const api = createApiClient({
+      baseUrl: 'http://api.test',
+      getToken: async () => 'tok',
+      localTestMode: true,
+      fetchImplementation: fetchImplementation as unknown as typeof fetch,
+    });
+
+    await getMe(api);
+
+    expect(sentRequest?.headers.get('X-PrepAI-Test-Mode')).toBe('true');
+  });
+
+  it('does not send the local test mode header in normal mode', async () => {
+    const { api, fetchImplementation } = setup(async () => 'tok', jsonResponse({ data: {} }));
+
+    await getMe(api);
+
+    expect(sentRequest(fetchImplementation).headers.has('X-PrepAI-Test-Mode')).toBe(false);
+  });
+
   it('throws an HTTPError on a non-2xx response', async () => {
     const { api } = setup(async () => 'tok', jsonResponse({ message: 'no' }, 404));
 

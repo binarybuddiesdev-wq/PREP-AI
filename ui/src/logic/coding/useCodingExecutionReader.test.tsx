@@ -10,9 +10,13 @@ import { codingKeys } from './coding.keys';
 import { useCodingExecutionReader } from './useCodingExecutionReader';
 
 const session = vi.hoisted(() => ({ isLoaded: true, isSignedIn: true, user: { id: 'user-one' } }));
+const localTestMode = vi.hoisted(() => ({ enabled: false }));
 
 vi.mock('../auth', () => ({ useSessionReader: () => ({ ...session }) }));
 vi.mock('../api', () => ({ useApiClient: () => ({}) }));
+vi.mock('../localTestMode', () => ({
+  useLocalTestMode: () => ({ isEnabled: localTestMode.enabled }),
+}));
 vi.mock('@/service/api', () => ({ getCodingExecution: vi.fn() }));
 
 const envelope = <T,>(data: T) => ({ success: true, message: 'ok', data });
@@ -74,6 +78,7 @@ const createWrapper =
 describe('useCodingExecutionReader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localTestMode.enabled = false;
     session.isLoaded = true;
     session.isSignedIn = true;
     session.user = { id: 'user-one' };
@@ -216,5 +221,26 @@ describe('useCodingExecutionReader', () => {
     expect(queryClient.getQueryCache().find({ queryKey: statsKey })?.state.isInvalidated).toBe(
       false
     );
+  });
+
+  it('invalidates local test usage when a local test submission terminates', async () => {
+    localTestMode.enabled = true;
+    vi.mocked(getCodingExecution).mockResolvedValue(envelope(execution('completed', 'submit')));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const statsKey = codingKeys.stats('user-one', true);
+    queryClient.setQueryData(statsKey, {
+      solved: 0,
+      dailySolved: { used: 0, limit: 1000 },
+      dailyReviews: { used: 0, limit: 1000 },
+      streakDays: 0,
+    });
+    const { result } = renderHook(() => useCodingExecutionReader('session-one', 'execution-one'), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await waitFor(() => {
+      expect(queryClient.getQueryState(statsKey)?.isInvalidated).toBe(true);
+    });
   });
 });

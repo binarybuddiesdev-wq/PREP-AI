@@ -44,6 +44,10 @@ vi.mock('@/service/api', async (importOriginal) => ({
   getCodingProblems: serviceMocks.getCodingProblems,
 }));
 
+vi.mock('../logic/localTestMode', () => ({
+  useLocalTestMode: () => ({ isEnabled: false, setEnabled: vi.fn() }),
+}));
+
 const userProfile = (isNewUser: boolean): IUser => ({
   id: 'user-1',
   clerkUserId: 'clerk-user-1',

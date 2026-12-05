@@ -32,6 +32,7 @@ vi.mock('@/logic', async () => {
       isFetching: false,
       refetch: vi.fn(),
     }),
+    useLocalTestMode: () => ({ isEnabled: false, setEnabled: vi.fn() }),
     useTheoryPracticeSession: practiceSession.useTheoryPracticeSession,
   };
 });

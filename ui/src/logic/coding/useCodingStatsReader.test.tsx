@@ -16,6 +16,7 @@ const session = vi.hoisted(() => ({
 
 vi.mock('../auth', () => ({ useSessionReader: () => ({ ...session }) }));
 vi.mock('../api', () => ({ useApiClient: () => ({}) }));
+vi.mock('../localTestMode', () => ({ useLocalTestMode: () => ({ isEnabled: false }) }));
 vi.mock('@/service/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/service/api')>()),
   getCodingStats: vi.fn(),

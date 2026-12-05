@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Provider } from 'react-redux';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSetupCompleteCommand } from './useSetupCompleteCommand';
 import { userKeys } from './user.keys';
+import { store } from '@/data';
 
 const serviceMocks = vi.hoisted(() => ({ setupComplete: vi.fn() }));
 
@@ -31,7 +33,9 @@ describe('useSetupCompleteCommand', () => {
       data: { ...currentUser, isNewUser: false },
     });
     const wrapper = ({ children }: PropsWithChildren) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </Provider>
     );
 
     const { result } = renderHook(() => useSetupCompleteCommand(), { wrapper });

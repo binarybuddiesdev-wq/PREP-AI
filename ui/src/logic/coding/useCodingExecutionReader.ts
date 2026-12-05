@@ -5,6 +5,7 @@ import { getCodingExecution } from '@/service/api';
 import { useApiClient } from '../api';
 import { useSessionReader } from '../auth';
 import { dashboardKeys } from '../dashboard';
+import { useLocalTestMode } from '../localTestMode';
 import { codingKeys } from './coding.keys';
 
 const EXECUTION_POLL_INTERVAL_MS = 1500;
@@ -14,6 +15,7 @@ export const useCodingExecutionReader = (sessionId: string, executionId: string)
   const queryClient = useQueryClient();
   const { isLoaded, isSignedIn, user } = useSessionReader();
   const userId = user?.id ?? '';
+  const { isEnabled: localTestMode } = useLocalTestMode();
   const executionQuery = useQuery({
     queryKey: codingKeys.execution(userId, sessionId, executionId),
     queryFn: async () => (await getCodingExecution(api, sessionId, executionId)).data,
@@ -40,11 +42,11 @@ export const useCodingExecutionReader = (sessionId: string, executionId: string)
 
     void Promise.all([
       queryClient.invalidateQueries({ queryKey: codingKeys.problems(userId) }),
-      queryClient.invalidateQueries({ queryKey: codingKeys.stats(userId) }),
+      queryClient.invalidateQueries({ queryKey: codingKeys.stats(userId, localTestMode) }),
       queryClient.invalidateQueries({ queryKey: codingKeys.sessionHistories(userId) }),
       queryClient.invalidateQueries({ queryKey: dashboardKeys.codingHistory(userId) }),
     ]);
-  }, [execution?.operation, execution?.status, queryClient, userId]);
+  }, [execution?.operation, execution?.status, localTestMode, queryClient, userId]);
 
   return executionQuery;
 };

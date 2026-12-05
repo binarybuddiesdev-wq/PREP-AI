@@ -69,7 +69,7 @@ const getSubscriptionLabel = (subscription: IPaymentSubscription): string => {
 };
 
 export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
-  const { role, usage, billing } = props;
+  const { role, usage, billing, localTestMode } = props;
   const [selectedPlan, setSelectedPlan] = useState<PaymentPlan>('yearly');
   const [isConfirmingCancellation, setIsConfirmingCancellation] = useState(false);
   const subscription = billing.subscription ?? billing.createdSubscription;
@@ -88,6 +88,32 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
       <div>
         <h2 className="text-lg font-semibold text-[var(--text-h)]">Your Plan</h2>
       </div>
+
+      {localTestMode?.available ? (
+        <section
+          aria-label="Local test mode"
+          className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-bg)] p-4"
+        >
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={localTestMode.isEnabled}
+              onChange={(event) => localTestMode.onChange(event.currentTarget.checked)}
+              className="mt-1 size-4 accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-[var(--text-h)]">
+                Enable local test mode
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-[var(--dim)]">
+                Raises practice and coding test limits in this development server. Practice sessions
+                can use up to {localTestMode.maxQuestionsPerSession} questions. Admin access is not
+                changed.
+              </span>
+            </span>
+          </label>
+        </section>
+      ) : null}
 
       <section
         aria-label="Current plan"

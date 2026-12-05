@@ -14,6 +14,7 @@ import {
   usePaymentCommands,
   useSettingsReader,
   useTheoryStatsReader,
+  useLocalTestMode,
   useUpdateSettingsCommand,
   useUpdateAuthProfileCommand,
   useToastCommand,
@@ -35,6 +36,8 @@ export const SettingsPage = () => {
   const requestedTab = searchParams.get('tab');
   const { isLoaded, user } = useSessionReader();
   const userQuery = useUserReader();
+  const { isEnabled: isLocalTestModeEnabled, setEnabled: setLocalTestModeEnabled } =
+    useLocalTestMode();
   const settingsQuery = useSettingsReader();
   const updateSettings = useUpdateSettingsCommand();
   const updateAuthProfile = useUpdateAuthProfileCommand();
@@ -192,6 +195,12 @@ export const SettingsPage = () => {
   const planPanel = (
     <SettingsPlanPanel
       role={userQuery.data.role}
+      localTestMode={{
+        available: theoryStatsQuery.data?.localTestMode?.available ?? false,
+        isEnabled: isLocalTestModeEnabled,
+        maxQuestionsPerSession: theoryStatsQuery.data?.localTestMode?.maxQuestionsPerSession ?? 100,
+        onChange: setLocalTestModeEnabled,
+      }}
       usage={{
         theoryStats: theoryStatsQuery.data ?? null,
         codingStats: codingStatsQuery.data ?? null,

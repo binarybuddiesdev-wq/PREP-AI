@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Provider } from 'react-redux';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useUserReader } from './useUserReader';
 import { userKeys } from './user.keys';
+import { store } from '@/data';
 
 const session = vi.hoisted(() => ({ userId: 'clerk-user-b' }));
 const serviceMocks = vi.hoisted(() => ({ getMe: vi.fn() }));
@@ -49,7 +51,9 @@ describe('useUserReader', () => {
       },
     });
     const wrapper = ({ children }: PropsWithChildren) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </Provider>
     );
 
     const { result } = renderHook(() => useUserReader(), { wrapper });

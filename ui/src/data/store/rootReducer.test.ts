@@ -9,6 +9,7 @@ describe('rootReducer', () => {
     expect(rootReducer(undefined, { type: '@@test/init' })).toEqual({
       theme: 'dark',
       feedback: { toasts: [] },
+      localTestMode: { isEnabled: false },
       _placeholder: null,
     });
   });
