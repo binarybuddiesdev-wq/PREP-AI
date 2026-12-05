@@ -28,6 +28,12 @@ current solving streak.
   enforce AI review requests.
 - Both limits are calculated by the server from the user's role and current
   configuration. The UI must not infer or cache quota values locally.
+- In local development, `LOCAL_TEST_MODE_ENABLED=true` makes the Settings test
+  mode toggle available. While enabled, these limits come from the bounded
+  `LOCAL_TEST_MODE_DAILY_SOLVED` and `LOCAL_TEST_MODE_DAILY_REVIEWS` settings.
+  This does not change the account role or admin route access; execution
+  concurrency and AI token budgets remain enforced. See the [local test mode
+  contract](theory-api-spec.md#read-current-theory-usage-and-limits).
 - `streakDays` counts consecutive UTC dates with an accepted submission. The
   streak remains active when the latest accepted date is today or yesterday;
   otherwise it is zero.

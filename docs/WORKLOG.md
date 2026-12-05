@@ -1457,3 +1457,16 @@ session`, then passed after the label correction. TheoryFeedback passes
   lint check is blocked by errors in untracked `types/piston.js`; the format
   check now flags only 13 untracked user files. Those untracked files were left
   untouched.
+
+## 2026-11-08 - Add local practice and coding test mode
+
+- Added a development-only test request context validated by `ClerkAuthGuard`.
+  It preserves the saved role and does not grant access to admin-only routes.
+- Added bounded test caps for practice question count and daily practice, coding
+  submissions, and reviews. AI token and code execution capacity limits remain
+  enforced. Enabled the flag in the ignored local `.env` so it is available
+  after the local server is recreated.
+- Added a Settings > Plan and billing toggle, Redux client preference, API
+  header support, and a configurable practice question-count field.
+- Verification: focused server and UI tests pass. Full stack quality gates and
+  the architecture review remain to be run.

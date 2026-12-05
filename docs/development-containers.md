@@ -29,6 +29,15 @@ Piston is a separate code-execution service managed by `pnpm piston:*`; it is no
 - **`podman-compose`:** install it with `uv tool install podman-compose` or `pip install podman-compose`. Confirm `podman-compose --version` works. Use `podman-compose` directly: on some machines `podman compose` can select a different external provider.
 - **Node.js 20+ and pnpm 9+:** required to run the root `pnpm podman:*` scripts. Containers use Node.js 22 internally.
 - **A root `.env` file:** Compose reads it as an env file and mounts it for the server. If one does not exist, copy `.env.example` to `.env` without overwriting an existing file that may contain real credentials.
+
+For repeated local practice and coding checks, set `LOCAL_TEST_MODE_ENABLED=true`
+in the root `.env`. Recreate the server after changing this setting. Settings >
+Plan and billing then shows the local test mode toggle. It raises only local
+practice/coding test quotas and allows up to 100 questions per practice session
+by default (configurable up to 500). It does not grant admin access; AI token
+and execution concurrency safeguards still apply. Keep the flag disabled in
+production.
+
 - **Available host ports:** `27017`, `5432`, `6379`, `3000`, and `5173` for the services you plan to start. The app ports can be changed as described below.
 
 Start the existing Podman machine before using the scripts:

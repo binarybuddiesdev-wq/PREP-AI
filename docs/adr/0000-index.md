@@ -22,6 +22,7 @@
 | [0010](0010-bullmq-piston-execution.md)             | Run coding executions through BullMQ                                        | Accepted | 2026-11-02 |
 | [0011](0011-isolated-database-integration-tests.md) | Isolated database integration tests                                         | Accepted | 2026-11-03 |
 | [0012](0012-postgresql-row-level-security.md)       | PostgreSQL RLS for tenant-owned records                                     | Accepted | 2026-11-03 |
+| [0013](0013-local-test-mode.md)                     | Guarded local test mode for practice and coding                             | Accepted | 2026-11-08 |
 
 ---
 
