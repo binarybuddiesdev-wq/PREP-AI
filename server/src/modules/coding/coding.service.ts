@@ -252,7 +252,8 @@ export class CodingService {
     sessionId: string,
     userId: string,
     dto: ExecuteCodingDto,
-    idempotencyKey: string
+    idempotencyKey: string,
+    localTestMode = false
   ) {
     requireIdempotencyKey(idempotencyKey);
     const session = await this.loadOwnedSession(sessionId, userId);
@@ -268,9 +269,9 @@ export class CodingService {
       select: { role: true },
     });
     if (!roleUser) throw new NotFoundException('User not found');
-    const dailyLimit = getCodingLimits(roleUser.role, this.config).dailySolved;
-    const quotaKey = `coding-solved:${userId}:${this.utcDate()}`;
-    const itemKey = `coding-problem:${userId}:${dto.problemId}`;
+    const dailyLimit = getCodingLimits(roleUser.role, this.config, localTestMode).dailySolved;
+    const quotaKey = `coding-solved:${userId}:${this.utcDate()}${localTestMode ? ':local-test' : ''}`;
+    const itemKey = `coding-problem:${userId}:${dto.problemId}${localTestMode ? ':local-test' : ''}`;
     const ttlSeconds = this.secondsUntilUtcMidnight();
     let reservation;
     try {
@@ -351,7 +352,12 @@ export class CodingService {
     }
   }
 
-  async requestCodeReview(sessionId: string, executionId: string, userId: string) {
+  async requestCodeReview(
+    sessionId: string,
+    executionId: string,
+    userId: string,
+    localTestMode = false
+  ) {
     const execution = await this.findReviewableExecution(sessionId, executionId, userId);
     if (!execution) throw new NotFoundException('Coding execution not found');
     if (execution.operation !== 'submit' || execution.status !== 'completed' || !execution.answer) {
@@ -371,8 +377,8 @@ export class CodingService {
       select: { role: true },
     });
     if (!roleUser) throw new NotFoundException('User not found');
-    const reviewLimit = getCodingLimits(roleUser.role, this.config).dailyReviews;
-    const quotaKey = `coding-reviews:${userId}:${this.utcDate()}`;
+    const reviewLimit = getCodingLimits(roleUser.role, this.config, localTestMode).dailyReviews;
+    const quotaKey = `coding-reviews:${userId}:${this.utcDate()}${localTestMode ? ':local-test' : ''}`;
     let reservation: { allowed: boolean };
     try {
       reservation = await this.redis.reserveQuota(
@@ -556,7 +562,7 @@ export class CodingService {
     }
   }
 
-  async getStats(userId: string) {
+  async getStats(userId: string, localTestMode = false) {
     let roleUser;
     try {
       roleUser = await this.prisma.user.findUnique({
@@ -600,14 +606,18 @@ export class CodingService {
     try {
       const utcDate = this.utcDate(now);
       [dailySolvedUsage, dailyReviewUsage] = await Promise.all([
-        this.redis.getQuotaUsage(`coding-solved:${userId}:${utcDate}`),
-        this.redis.getQuotaUsage(`coding-reviews:${userId}:${utcDate}`),
+        this.redis.getQuotaUsage(
+          `coding-solved:${userId}:${utcDate}${localTestMode ? ':local-test' : ''}`
+        ),
+        this.redis.getQuotaUsage(
+          `coding-reviews:${userId}:${utcDate}${localTestMode ? ':local-test' : ''}`
+        ),
       ]);
     } catch (error) {
       throw new ServiceUnavailableException(CODING_STATS_UNAVAILABLE, { cause: error });
     }
 
-    const limits = getCodingLimits(roleUser.role, this.config);
+    const limits = getCodingLimits(roleUser.role, this.config, localTestMode);
     return {
       solved: acceptedProblems.length,
       dailySolved: { used: dailySolvedUsage, limit: limits.dailySolved },

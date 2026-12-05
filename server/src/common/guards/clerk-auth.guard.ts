@@ -12,6 +12,7 @@ import { IS_PUBLIC_KEY } from '@/common/decorators/public.decorator.js';
 import { USER_DATABASE_UNAVAILABLE } from '@/common/constants/api.constants.js';
 import { PrismaService } from '@/prisma/prisma.service.js';
 import { MetricsService } from '@/modules/metrics/metrics.service.js';
+import { isLocalTestModeRequested } from '@/common/utils/local-test-mode.js';
 
 const USER_LOOKUP_TIMEOUT_MS = 4_000;
 
@@ -89,6 +90,7 @@ export class ClerkAuthGuard implements CanActivate {
       id: clerkUserId,
       email: user?.email ?? ((payload as Record<string, unknown>).email as string) ?? '',
       role: user?.role ?? 'USER',
+      localTestMode: isLocalTestModeRequested(this.config, request.headers['x-prepai-test-mode']),
     };
     return true;
   }

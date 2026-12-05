@@ -4,6 +4,21 @@ export const envSchema = z
   .object({
     PORT: z.coerce.number().default(3000),
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    LOCAL_TEST_MODE_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true'),
+    LOCAL_TEST_MODE_MAX_QUESTIONS_PER_SESSION: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(500)
+      .optional()
+      .default(100),
+    LOCAL_TEST_MODE_DAILY_SESSIONS: z.coerce.number().int().positive().optional().default(1_000),
+    LOCAL_TEST_MODE_DAILY_SOLVED: z.coerce.number().int().positive().optional().default(1_000),
+    LOCAL_TEST_MODE_DAILY_REVIEWS: z.coerce.number().int().positive().optional().default(1_000),
     METRICS_BEARER_TOKEN: z.string().min(32).optional(),
     DATABASE_URL: z.string().optional(),
     POSTGRESQL_URL: z.string().optional(),
@@ -97,6 +112,10 @@ export const envSchema = z
   .refine((data) => data.NODE_ENV !== 'production' || Boolean(data.POSTGRESQL_WORKER_URL), {
     message: 'POSTGRESQL_WORKER_URL is required in production',
     path: ['POSTGRESQL_WORKER_URL'],
+  })
+  .refine((data) => data.NODE_ENV !== 'production' || !data.LOCAL_TEST_MODE_ENABLED, {
+    message: 'LOCAL_TEST_MODE_ENABLED cannot be enabled in production',
+    path: ['LOCAL_TEST_MODE_ENABLED'],
   });
 
 export type TEnv = z.infer<typeof envSchema>;

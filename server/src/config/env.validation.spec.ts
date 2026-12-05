@@ -2,6 +2,33 @@ import { describe, expect, it } from 'vitest';
 import { envSchema } from './env.validation.js';
 
 describe('background worker environment validation', () => {
+  it('keeps local test mode disabled by default and rejects it in production', () => {
+    expect(
+      envSchema.parse({ NODE_ENV: 'development', DATABASE_URL: 'mongodb://localhost/prepai' })
+        .LOCAL_TEST_MODE_ENABLED
+    ).toBe(false);
+    expect(
+      envSchema.safeParse({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'mongodb://localhost/prepai',
+        POSTGRESQL_WORKER_URL: 'postgresql://worker@localhost/prepai',
+        LOCAL_TEST_MODE_ENABLED: 'true',
+      }).success
+    ).toBe(false);
+  });
+
+  it('bounds the configurable local practice question maximum', () => {
+    expect(envSchema.parse({ NODE_ENV: 'test' }).LOCAL_TEST_MODE_MAX_QUESTIONS_PER_SESSION).toBe(
+      100
+    );
+    expect(
+      envSchema.safeParse({
+        NODE_ENV: 'test',
+        LOCAL_TEST_MODE_MAX_QUESTIONS_PER_SESSION: '501',
+      }).success
+    ).toBe(false);
+  });
+
   it('requires a long dedicated token before enabling metrics scrapes', () => {
     expect(() =>
       envSchema.parse({ NODE_ENV: 'test', METRICS_BEARER_TOKEN: 'too-short' })

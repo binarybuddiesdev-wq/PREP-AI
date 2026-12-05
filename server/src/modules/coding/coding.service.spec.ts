@@ -164,6 +164,8 @@ describe('CodingService', () => {
           CODING_DAILY_SOLVED_PREMIUM: 999,
           CODING_DAILY_REVIEWS_FREE: 3,
           CODING_DAILY_REVIEWS_PREMIUM: 999,
+          LOCAL_TEST_MODE_DAILY_SOLVED: 777,
+          LOCAL_TEST_MODE_DAILY_REVIEWS: 555,
         };
         return values[key];
       }),
@@ -240,6 +242,25 @@ describe('CodingService', () => {
       dailyReviews: { used: 0, limit: 3 },
       streakDays: 0,
     });
+  });
+
+  it('reads local test solve and review usage from isolated quota keys', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    redis.getQuotaUsage.mockResolvedValueOnce(4).mockResolvedValueOnce(3);
+
+    await expect(service.getStats(userId, true)).resolves.toMatchObject({
+      dailySolved: { used: 4, limit: 777 },
+      dailyReviews: { used: 3, limit: 555 },
+    });
+
+    expect(redis.getQuotaUsage).toHaveBeenNthCalledWith(
+      1,
+      `coding-solved:${userId}:${today}:local-test`
+    );
+    expect(redis.getQuotaUsage).toHaveBeenNthCalledWith(
+      2,
+      `coding-reviews:${userId}:${today}:local-test`
+    );
   });
 
   it('does not return stats when the Redis quota service is unavailable', async () => {
@@ -378,6 +399,23 @@ describe('CodingService', () => {
       ).rejects.toThrow('Daily AI code review limit reached');
       expect(pg().codingAnswer.updateMany).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('uses an isolated local test quota for code reviews', async () => {
+      pg().codingExecution.findFirst.mockResolvedValueOnce(completedSubmission());
+
+      await service.requestCodeReview(
+        sessionId,
+        '55555555-5555-4555-8555-555555555555',
+        userId,
+        true
+      );
+
+      expect(redis.reserveQuota).toHaveBeenCalledWith(
+        `coding-reviews:${userId}:${new Date().toISOString().slice(0, 10)}:local-test`,
+        555,
+        expect.any(Number)
+      );
     });
 
     it('releases the reserved review quota when another request wins the status update', async () => {
@@ -917,6 +955,19 @@ describe('CodingService', () => {
         'execute'
       );
       expect(redis.finalizeUniqueQuota).not.toHaveBeenCalled();
+    });
+
+    it('uses the local test solve quota only for an explicitly test-mode submission', async () => {
+      await service.submitSolution(sessionId, userId, dto, 'test-mode-submit', true);
+
+      expect(redis.reserveUniqueQuota).toHaveBeenCalledWith(
+        expect.stringMatching(/:local-test$/),
+        expect.stringMatching(/:local-test$/),
+        777,
+        expect.any(Number),
+        expect.any(String)
+      );
+      expect(redis.reserveQuota).toHaveBeenCalledWith(`coding-execution:${userId}`, 10, 60);
     });
 
     it('replays a matching durable submission before checking or reserving quota', async () => {

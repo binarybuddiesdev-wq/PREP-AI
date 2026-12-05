@@ -24,6 +24,7 @@ import { JOB_QUEUE_NAMES } from '@/common/jobs/job-queue.constants.js';
 import {
   createIdempotencyOperationId,
   createIdempotencyRequestFingerprint,
+  getLocalTestModeStatus,
   getTheoryLimits,
   requireIdempotencyKey,
 } from '@/common/index.js';
@@ -57,7 +58,7 @@ export class TheoryService {
     @Optional() private readonly questionBank?: QuestionBankReplenishmentService
   ) {}
 
-  async getStats(userId: string) {
+  async getStats(userId: string, localTestMode = false) {
     const user = await this.prisma.user.findUnique({
       where: { clerkUserId: userId },
       select: { role: true },
@@ -65,7 +66,7 @@ export class TheoryService {
     if (!user) throw new NotFoundException('User not found');
 
     const utcDay = new Date().toISOString().slice(0, 10);
-    const quotaKey = `quota:${userId}:${utcDay}:theory_sessions`;
+    const quotaKey = `quota:${userId}:${utcDay}:theory_sessions${localTestMode ? ':local-test' : ''}`;
     let used: number;
     try {
       used = await this.redis.getQuotaUsage(quotaKey);
@@ -76,14 +77,23 @@ export class TheoryService {
       });
     }
 
-    const limits = getTheoryLimits(user.role, this.config);
+    const limits = getTheoryLimits(user.role, this.config, localTestMode);
     return {
       dailySessions: { used, limit: limits.dailySessions },
       questionsPerSession: limits.questionsPerSession,
+      localTestMode: {
+        ...getLocalTestModeStatus(this.config),
+        active: localTestMode,
+      },
     };
   }
 
-  async startSession(dto: StartSessionDto, userId: string, idempotencyKey: string | undefined) {
+  async startSession(
+    dto: StartSessionDto,
+    userId: string,
+    idempotencyKey: string | undefined,
+    localTestMode = false
+  ) {
     const validatedIdempotencyKey = requireIdempotencyKey(idempotencyKey);
     const { mode, difficulty, totalQuestions, topicId, pdfIds } = dto;
 
@@ -131,7 +141,7 @@ export class TheoryService {
       throw new NotFoundException('User not found');
     }
 
-    const limits = getTheoryLimits(user.role, this.config);
+    const limits = getTheoryLimits(user.role, this.config, localTestMode);
 
     if (totalQuestions > limits.questionsPerSession) {
       throw new BadRequestException(THEORY_QUESTIONS_LIMIT_EXCEEDED);
@@ -163,7 +173,7 @@ export class TheoryService {
       1,
       Math.ceil((today.getTime() + 86_400_000 - now.getTime()) / 1000)
     );
-    const quotaKey = `quota:${userId}:${utcDay}:theory_sessions`;
+    const quotaKey = `quota:${userId}:${utcDay}:theory_sessions${localTestMode ? ':local-test' : ''}`;
     try {
       const quota = await this.redis.reserveQuota(
         quotaKey,

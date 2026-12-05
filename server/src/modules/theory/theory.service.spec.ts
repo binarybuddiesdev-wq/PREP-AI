@@ -201,8 +201,9 @@ describe('TheoryService', () => {
   const startSession = (
     dto: StartSessionDto,
     userId: string,
-    idempotencyKey = `test-theory-session-${++sessionKeySequence}`
-  ) => service.startSession(dto, userId, idempotencyKey);
+    idempotencyKey = `test-theory-session-${++sessionKeySequence}`,
+    localTestMode = false
+  ) => service.startSession(dto, userId, idempotencyKey, localTestMode);
 
   describe('getStats', () => {
     it('returns UTC daily usage and role limits from server configuration', async () => {
@@ -219,6 +220,7 @@ describe('TheoryService', () => {
       await expect(service.getStats(clerkUserId)).resolves.toEqual({
         dailySessions: { used: 2, limit: 42 },
         questionsPerSession: 24,
+        localTestMode: { available: false, maxQuestionsPerSession: 100, active: false },
       });
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { clerkUserId },
@@ -242,6 +244,23 @@ describe('TheoryService', () => {
 
       await expect(service.getStats('user_001')).rejects.toBeInstanceOf(
         ServiceUnavailableException
+      );
+    });
+
+    it('reads local test mode usage from an isolated quota key', async () => {
+      prisma.user.findUnique.mockResolvedValue({ role: 'USER' });
+      config.get.mockImplementation(
+        (key: string) => ({ LOCAL_TEST_MODE_DAILY_SESSIONS: 500 })[key]
+      );
+      const utcDate = new Date().toISOString().slice(0, 10);
+
+      await expect(service.getStats('user_001', true)).resolves.toMatchObject({
+        dailySessions: { used: 2, limit: 500 },
+        localTestMode: { active: true },
+      });
+
+      expect(redis.getQuotaUsage).toHaveBeenCalledWith(
+        `quota:user_001:${utcDate}:theory_sessions:local-test`
       );
     });
   });
@@ -367,6 +386,30 @@ describe('TheoryService', () => {
           userId: 'user_001',
         }),
       });
+    });
+
+    it('allows the configured local test question limit while preserving quota accounting', async () => {
+      prisma.user.findUnique.mockResolvedValue(mockUser);
+      config.get.mockImplementation(
+        (key: string) =>
+          ({
+            LOCAL_TEST_MODE_DAILY_SESSIONS: 500,
+            LOCAL_TEST_MODE_MAX_QUESTIONS_PER_SESSION: 50,
+          })[key]
+      );
+      prisma.topic.findUnique.mockResolvedValue(mockTopic);
+      postgres.client_.theorySession.create.mockResolvedValue(mockSession);
+      const testSession = { ...dto, totalQuestions: 25 };
+
+      await expect(
+        startSession(testSession, 'user_001', 'local-test-session', true)
+      ).resolves.toEqual(mockSession);
+
+      expect(redis.reserveQuota).toHaveBeenCalledWith(
+        expect.stringMatching(/:theory_sessions:local-test$/),
+        500,
+        expect.any(Number)
+      );
     });
 
     it('releases quota and replays the winner when concurrent creation hits a unique constraint', async () => {

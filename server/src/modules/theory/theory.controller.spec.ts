@@ -142,10 +142,10 @@ describe('TheoryController', () => {
         totalQuestions: 10,
       };
 
-      const result = await controller.startSession(dto, 'user_001', 'request_001');
+      const result = await controller.startSession(dto, 'user_001', true, 'request_001');
 
       expect(result).toEqual({ message: THEORY_SESSION_STARTED, data: mockSession });
-      expect(theoryService.startSession).toHaveBeenCalledWith(dto, 'user_001', 'request_001');
+      expect(theoryService.startSession).toHaveBeenCalledWith(dto, 'user_001', 'request_001', true);
     });
 
     it('should pass userId from auth to service', async () => {
@@ -157,9 +157,14 @@ describe('TheoryController', () => {
         totalQuestions: 5,
       };
 
-      await controller.startSession(dto, 'user_999', 'request_002');
+      await controller.startSession(dto, 'user_999', false, 'request_002');
 
-      expect(theoryService.startSession).toHaveBeenCalledWith(dto, 'user_999', 'request_002');
+      expect(theoryService.startSession).toHaveBeenCalledWith(
+        dto,
+        'user_999',
+        'request_002',
+        false
+      );
     });
   });
 
@@ -283,14 +288,18 @@ describe('TheoryController', () => {
 
   describe('getStats', () => {
     it('returns quota stats for the authenticated user', async () => {
-      const stats = { dailySessions: { used: 2, limit: 3 }, questionsPerSession: 10 };
+      const stats = {
+        dailySessions: { used: 2, limit: 3 },
+        questionsPerSession: 10,
+        localTestMode: { available: false, maxQuestionsPerSession: 100, active: false },
+      };
       theoryService.getStats.mockResolvedValue(stats);
 
-      await expect(controller.getStats('user_001')).resolves.toEqual({
+      await expect(controller.getStats('user_001', false)).resolves.toEqual({
         message: THEORY_STATS_FETCHED,
         data: stats,
       });
-      expect(theoryService.getStats).toHaveBeenCalledWith('user_001');
+      expect(theoryService.getStats).toHaveBeenCalledWith('user_001', false);
     });
   });
 });

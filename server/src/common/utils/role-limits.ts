@@ -17,7 +17,17 @@ export function getAiTokenBudgetLimit(role: string, config: ConfigService): numb
     : (config.get<number>('AI_DAILY_TOKENS_FREE') ?? 400_000);
 }
 
-export function getTheoryLimits(role: string, config: ConfigService): RoleLimits {
+export function getTheoryLimits(
+  role: string,
+  config: ConfigService,
+  localTestMode = false
+): RoleLimits {
+  if (localTestMode) {
+    return {
+      dailySessions: config.get<number>('LOCAL_TEST_MODE_DAILY_SESSIONS') ?? 1_000,
+      questionsPerSession: config.get<number>('LOCAL_TEST_MODE_MAX_QUESTIONS_PER_SESSION') ?? 100,
+    };
+  }
   const isPremium = role === 'PREMIUM' || role === 'ADMIN';
 
   return {
@@ -30,7 +40,17 @@ export function getTheoryLimits(role: string, config: ConfigService): RoleLimits
   };
 }
 
-export function getCodingLimits(role: string, config: ConfigService): CodingLimits {
+export function getCodingLimits(
+  role: string,
+  config: ConfigService,
+  localTestMode = false
+): CodingLimits {
+  if (localTestMode) {
+    return {
+      dailySolved: config.get<number>('LOCAL_TEST_MODE_DAILY_SOLVED') ?? 1_000,
+      dailyReviews: config.get<number>('LOCAL_TEST_MODE_DAILY_REVIEWS') ?? 1_000,
+    };
+  }
   const isPremium = role === 'PREMIUM' || role === 'ADMIN';
 
   return {

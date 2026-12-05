@@ -49,6 +49,40 @@ describe('role limits', () => {
     });
   });
 
+  it('uses bounded local test limits without changing normal free limits', () => {
+    const config = {
+      get: vi.fn((key: string) =>
+        key === 'LOCAL_TEST_MODE_DAILY_SESSIONS'
+          ? 500
+          : key === 'LOCAL_TEST_MODE_MAX_QUESTIONS_PER_SESSION'
+            ? 75
+            : undefined
+      ),
+    };
+
+    expect(getTheoryLimits('USER', config as unknown as ConfigService)).toEqual({
+      dailySessions: 3,
+      questionsPerSession: 10,
+    });
+    expect(getTheoryLimits('USER', config as unknown as ConfigService, true)).toEqual({
+      dailySessions: 500,
+      questionsPerSession: 75,
+    });
+  });
+
+  it('applies safe local test limit defaults when no test caps are configured', () => {
+    const config = { get: vi.fn(() => undefined) };
+
+    expect(getTheoryLimits('USER', config as unknown as ConfigService, true)).toEqual({
+      dailySessions: 1_000,
+      questionsPerSession: 100,
+    });
+    expect(getCodingLimits('USER', config as unknown as ConfigService, true)).toEqual({
+      dailySolved: 1_000,
+      dailyReviews: 1_000,
+    });
+  });
+
   it.each(['PREMIUM', 'ADMIN'])('uses premium coding limits for %s', (role) => {
     const config = {
       get: vi.fn((key: string) =>
@@ -87,6 +121,27 @@ describe('role limits', () => {
     expect(getCodingLimits('USER', config as unknown as ConfigService)).toEqual({
       dailySolved: 6,
       dailyReviews: 4,
+    });
+  });
+
+  it('uses configurable local test coding limits only when test mode is active', () => {
+    const config = {
+      get: vi.fn((key: string) =>
+        key === 'LOCAL_TEST_MODE_DAILY_SOLVED'
+          ? 500
+          : key === 'LOCAL_TEST_MODE_DAILY_REVIEWS'
+            ? 250
+            : undefined
+      ),
+    };
+
+    expect(getCodingLimits('USER', config as unknown as ConfigService)).toEqual({
+      dailySolved: 5,
+      dailyReviews: 3,
+    });
+    expect(getCodingLimits('USER', config as unknown as ConfigService, true)).toEqual({
+      dailySolved: 500,
+      dailyReviews: 250,
     });
   });
 

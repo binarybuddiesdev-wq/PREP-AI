@@ -62,10 +62,13 @@ export class CodingController {
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_GET_STATS })
   @ApiResponse(CodingStatsResponse)
-  async getStats(@CurrentUser('id') userId: string) {
+  async getStats(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('localTestMode') localTestMode: boolean
+  ) {
     return {
       message: CODING_STATS_FETCHED,
-      data: await this.codingService.getStats(userId),
+      data: await this.codingService.getStats(userId, localTestMode),
     };
   }
 
@@ -150,11 +153,18 @@ export class CodingController {
     @Param('sessionId') sessionId: string,
     @Body() dto: ExecuteCodingDto,
     @CurrentUser('id') userId: string,
+    @CurrentUser('localTestMode') localTestMode: boolean,
     @Headers('idempotency-key') idempotencyKey: string
   ) {
     return {
       message: CODING_SUBMISSION_QUEUED,
-      data: await this.codingService.submitSolution(sessionId, userId, dto, idempotencyKey),
+      data: await this.codingService.submitSolution(
+        sessionId,
+        userId,
+        dto,
+        idempotencyKey,
+        localTestMode
+      ),
     };
   }
 
@@ -182,11 +192,17 @@ export class CodingController {
   async requestCodeReview(
     @Param('sessionId') sessionId: string,
     @Param('executionId') executionId: string,
-    @CurrentUser('id') userId: string
+    @CurrentUser('id') userId: string,
+    @CurrentUser('localTestMode') localTestMode: boolean
   ) {
     return {
       message: CODING_REVIEW_QUEUED,
-      data: await this.codingService.requestCodeReview(sessionId, executionId, userId),
+      data: await this.codingService.requestCodeReview(
+        sessionId,
+        executionId,
+        userId,
+        localTestMode
+      ),
     };
   }
 

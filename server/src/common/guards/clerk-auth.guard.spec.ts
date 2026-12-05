@@ -17,18 +17,33 @@ describe('ClerkAuthGuard', () => {
   let guard: ClerkAuthGuard;
   let findUnique: ReturnType<typeof vi.fn>;
   const metrics = { recordClerkAuthFailure: vi.fn() };
-  const config = { get: vi.fn(() => 'sk_test_secret') };
+  const config = {
+    get: vi.fn((key: string): unknown =>
+      key === 'CLERK_SECRET_KEY'
+        ? 'sk_test_secret'
+        : key === 'NODE_ENV'
+          ? 'development'
+          : key === 'LOCAL_TEST_MODE_ENABLED'
+            ? true
+            : undefined
+    ),
+  };
 
   const createContext = (
     headers: Record<string, unknown> = { authorization: 'Bearer valid-token' }
-  ): ExecutionContext =>
-    ({
+  ): ExecutionContext & { request: { headers: Record<string, unknown>; user?: unknown } } => {
+    const request: { headers: Record<string, unknown>; user?: unknown } = { headers };
+    return {
       getHandler: vi.fn(),
       getClass: vi.fn(),
       switchToHttp: () => ({
-        getRequest: () => ({ headers }),
+        getRequest: () => request,
       }),
-    }) as unknown as ExecutionContext;
+      request,
+    } as unknown as ExecutionContext & {
+      request: { headers: Record<string, unknown>; user?: unknown };
+    };
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -49,6 +64,34 @@ describe('ClerkAuthGuard', () => {
 
     await expect(guard.canActivate(createContext())).rejects.toBe(databaseError);
     expect(verifyTokenMock).toHaveBeenCalledWith('valid-token');
+  });
+
+  it('activates the separate test flag without changing the authenticated role', async () => {
+    const context = createContext({
+      authorization: 'Bearer valid-token',
+      'x-prepai-test-mode': 'true',
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(context.request.user).toEqual({
+      id: 'user_123',
+      email: 'user@example.com',
+      role: 'USER',
+      localTestMode: true,
+    });
+  });
+
+  it('silently ignores a test-mode header when the development gate is disabled', async () => {
+    config.get.mockImplementation((key: string) =>
+      key === 'CLERK_SECRET_KEY' ? 'sk_test_secret' : key === 'NODE_ENV' ? 'production' : true
+    );
+    const context = createContext({
+      authorization: 'Bearer valid-token',
+      'x-prepai-test-mode': 'true',
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(context.request.user).toMatchObject({ role: 'USER', localTestMode: false });
   });
 
   it('returns service unavailable when MongoDB cannot select a server', async () => {

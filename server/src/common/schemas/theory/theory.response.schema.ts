@@ -103,7 +103,7 @@ export const theoryScoreTrendDataSchema = {
 
 export const theoryStatsDataSchema = {
   type: 'object',
-  required: ['dailySessions', 'questionsPerSession'],
+  required: ['dailySessions', 'questionsPerSession', 'localTestMode'],
   properties: {
     dailySessions: {
       type: 'object',
@@ -114,6 +114,15 @@ export const theoryStatsDataSchema = {
       },
     },
     questionsPerSession: { type: 'integer', minimum: 1 },
+    localTestMode: {
+      type: 'object',
+      required: ['available', 'active', 'maxQuestionsPerSession'],
+      properties: {
+        available: { type: 'boolean' },
+        active: { type: 'boolean' },
+        maxQuestionsPerSession: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+    },
   },
 };
 

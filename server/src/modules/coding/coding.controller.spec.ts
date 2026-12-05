@@ -89,11 +89,11 @@ describe('CodingController', () => {
     };
     codingService.getStats.mockResolvedValue(stats);
 
-    await expect(controller.getStats('user_001')).resolves.toEqual({
+    await expect(controller.getStats('user_001', false)).resolves.toEqual({
       message: expect.any(String),
       data: stats,
     });
-    expect(codingService.getStats).toHaveBeenCalledWith('user_001');
+    expect(codingService.getStats).toHaveBeenCalledWith('user_001', false);
   });
 
   it('documents the coding stats response in Swagger', () => {
@@ -159,7 +159,13 @@ describe('CodingController', () => {
     } satisfies ExecuteCodingDto;
 
     const run = await controller.runCode('session_001', dto, 'user_001', 'request_001');
-    const submit = await controller.submitSolution('session_001', dto, 'user_001', 'request_001');
+    const submit = await controller.submitSolution(
+      'session_001',
+      dto,
+      'user_001',
+      true,
+      'request_001'
+    );
 
     expect(run).toEqual({ message: expect.any(String), data: execution });
     expect(submit).toEqual({
@@ -176,7 +182,8 @@ describe('CodingController', () => {
       'session_001',
       'user_001',
       dto,
-      'request_001'
+      'request_001',
+      true
     );
   });
 
@@ -198,12 +205,13 @@ describe('CodingController', () => {
     codingService.requestCodeReview.mockResolvedValue(review);
 
     await expect(
-      controller.requestCodeReview('session_001', 'execution_001', 'user_001')
+      controller.requestCodeReview('session_001', 'execution_001', 'user_001', true)
     ).resolves.toEqual({ message: expect.any(String), data: review });
     expect(codingService.requestCodeReview).toHaveBeenCalledWith(
       'session_001',
       'execution_001',
-      'user_001'
+      'user_001',
+      true
     );
   });
 

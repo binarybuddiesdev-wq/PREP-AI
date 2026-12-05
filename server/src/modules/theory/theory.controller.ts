@@ -68,9 +68,10 @@ export class TheoryController {
   async startSession(
     @Body() dto: StartSessionDto,
     @CurrentUser('id') userId: string,
+    @CurrentUser('localTestMode') localTestMode: boolean,
     @Headers('idempotency-key') idempotencyKey: string | undefined
   ) {
-    const data = await this.theoryService.startSession(dto, userId, idempotencyKey);
+    const data = await this.theoryService.startSession(dto, userId, idempotencyKey, localTestMode);
     return { message: THEORY_SESSION_STARTED, data };
   }
 
@@ -177,8 +178,11 @@ export class TheoryController {
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_STATS })
   @ApiResponse(GetTheoryStatsResponse)
-  async getStats(@CurrentUser('id') userId: string) {
-    const data = await this.theoryService.getStats(userId);
+  async getStats(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('localTestMode') localTestMode: boolean
+  ) {
+    const data = await this.theoryService.getStats(userId, localTestMode);
     return { message: THEORY_STATS_FETCHED, data };
   }
 }
