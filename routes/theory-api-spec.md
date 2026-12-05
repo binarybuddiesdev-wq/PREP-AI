@@ -22,12 +22,23 @@ All endpoints require Bearer token authentication (Clerk).
 
 ### Environment Variables
 
-| Variable                               | Default | Description                                 |
-| -------------------------------------- | ------- | ------------------------------------------- |
-| `THEORY_DAILY_SESSIONS_FREE`           | 3       | Max daily sessions for free users           |
-| `THEORY_DAILY_SESSIONS_PREMIUM`        | 999     | Max daily sessions for premium users        |
-| `THEORY_QUESTIONS_PER_SESSION_FREE`    | 10      | Max questions per session for free users    |
-| `THEORY_QUESTIONS_PER_SESSION_PREMIUM` | 30      | Max questions per session for premium users |
+| Variable                                    | Default | Description                                                             |
+| ------------------------------------------- | ------- | ----------------------------------------------------------------------- |
+| `THEORY_DAILY_SESSIONS_FREE`                | 3       | Max daily sessions for free users                                       |
+| `THEORY_DAILY_SESSIONS_PREMIUM`             | 999     | Max daily sessions for premium users                                    |
+| `THEORY_QUESTIONS_PER_SESSION_FREE`         | 10      | Max questions per session for free users                                |
+| `THEORY_QUESTIONS_PER_SESSION_PREMIUM`      | 30      | Max questions per session for premium users                             |
+| `LOCAL_TEST_MODE_ENABLED`                   | false   | Enables the separate local-only test mode; development environment only |
+| `LOCAL_TEST_MODE_MAX_QUESTIONS_PER_SESSION` | 100     | Configurable local question picker ceiling (10–500)                     |
+| `LOCAL_TEST_MODE_DAILY_SESSIONS`            | 1000    | Daily practice sessions allowed in local test mode                      |
+| `LOCAL_TEST_MODE_DAILY_SOLVED`              | 1000    | Daily coding submissions allowed in local test mode                     |
+| `LOCAL_TEST_MODE_DAILY_REVIEWS`             | 1000    | Daily coding reviews allowed in local test mode                         |
+
+The test mode flag is a separate server-validated request context, not an
+account role. It does not grant admin API access. AI token and execution
+capacity safeguards continue to apply. See
+[`docs/routes/theory-api-spec.md`](../docs/routes/theory-api-spec.md) for the
+response contract.
 
 ---
 
