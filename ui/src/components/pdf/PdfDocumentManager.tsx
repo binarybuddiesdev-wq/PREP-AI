@@ -4,35 +4,8 @@ import { Link } from 'react-router';
 
 import type { IPdfSource } from '@/core';
 import { ROUTES } from '@/core';
-
-export interface IPdfDocumentManagerProps {
-  sources: IPdfSource[];
-  isLoading: boolean;
-  listError: string | null;
-  isUploading: boolean;
-  uploadFileName: string | null;
-  uploadError: string | null;
-  validationError: string | null;
-  reindexingId: string | null;
-  deletingId: string | null;
-  confirmingDeleteId: string | null;
-  actionError: string | null;
-  onFilesSelected: (file: File) => void;
-  onUpload: () => void;
-  onRetryUpload: () => void;
-  onRetryList: () => void;
-  onReindex: (pdfId: string) => void;
-  onRequestDelete: (pdfId: string) => void;
-  onCancelDelete: () => void;
-  onConfirmDelete: () => void;
-}
-
-const formatBytes = (byteSize: number): string => {
-  if (byteSize < 1024) return `${byteSize} B`;
-  const kilobytes = byteSize / 1024;
-  if (kilobytes < 1024) return `${Math.round(kilobytes)} KB`;
-  return `${(kilobytes / 1024).toFixed(1)} MB`;
-};
+import { formatBytes } from '@/utils';
+import type { IPdfDocumentManagerProps } from './PdfDocumentManager.types';
 
 const statusLabel = (status: IPdfSource['status']) => {
   if (status === 'ready') return 'Ready';

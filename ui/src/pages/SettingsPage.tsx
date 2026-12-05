@@ -20,6 +20,7 @@ import {
   useToastCommand,
   useUserReader,
 } from '@/logic';
+import { createIdempotencyKey, getApiErrorMessage } from '@/utils';
 
 const isSettingsTab = (value: string | null): value is SettingsTab =>
   value === 'profile' ||
@@ -138,8 +139,7 @@ export const SettingsPage = () => {
       setStatus(null);
       toast.success('Settings saved successfully.');
     } catch (error) {
-      const detail =
-        error instanceof Error ? error.message : 'Please check your connection and try again.';
+      const detail = getApiErrorMessage(error, 'save your settings');
       setStatus({
         kind: 'error',
         message: identitySaved
@@ -153,7 +153,7 @@ export const SettingsPage = () => {
     const request =
       checkoutRequest?.plan === plan
         ? checkoutRequest
-        : { plan, idempotencyKey: crypto.randomUUID() };
+        : { plan, idempotencyKey: createIdempotencyKey() };
     setCheckoutRequest(request);
     paymentCommands.create.mutate(
       { body: { plan }, idempotencyKey: request.idempotencyKey },

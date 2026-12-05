@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ICodingExecution } from '@/core';
 import { CodingReviewDialog } from '@/components/coding';
 import { codingKeys, useCodingExecutionReader } from '@/logic';
+import { Provider } from 'react-redux';
+
+import { createTestStore } from '@/test/renderWithProviders';
 
 const session = vi.hoisted(() => ({ isLoaded: true, isSignedIn: true, user: { id: 'user-one' } }));
 const mocks = vi.hoisted(() => ({ getCodingExecution: vi.fn() }));
@@ -83,10 +86,14 @@ describe('coding AI review polling', () => {
       .mockResolvedValueOnce(envelope(reviewExecution('completed')));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+    const store = createTestStore();
+
     render(
-      <QueryClientProvider client={queryClient}>
-        <CodingReviewPollingPage />
-      </QueryClientProvider>
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <CodingReviewPollingPage />
+        </QueryClientProvider>
+      </Provider>
     );
 
     expect(await screen.findByRole('status')).toHaveTextContent('Your AI review is queued');

@@ -7,11 +7,8 @@ import {
   useNotificationUnreadCountReader,
   useNotificationsReader,
 } from '@/logic/notifications';
-import type { INotification, Theme } from '@/core';
-
-interface INotificationCenterProps {
-  theme: Theme;
-}
+import type { INotification } from '@/core';
+import type { INotificationCenterProps } from './NotificationCenter.types';
 
 const errorText = (error: Error | null, fallback: string): string | null => {
   if (!error) return null;

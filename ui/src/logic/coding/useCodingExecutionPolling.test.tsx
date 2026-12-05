@@ -1,9 +1,13 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ICodingExecution } from '@/core';
 import { useCodingExecutionReader } from './useCodingExecutionReader';
+import { Provider } from 'react-redux';
+
+import { rootReducer } from '@/data/store/rootReducer';
 
 const mocks = vi.hoisted(() => ({
   getCodingExecution: vi.fn(),
@@ -68,10 +72,14 @@ describe('coding execution status polling', () => {
       .mockResolvedValueOnce(envelope(execution('completed')));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+    const store = configureStore({ reducer: rootReducer });
+
     render(
-      <QueryClientProvider client={queryClient}>
-        <ExecutionStatusView />
-      </QueryClientProvider>
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <ExecutionStatusView />
+        </QueryClientProvider>
+      </Provider>
     );
 
     expect(await screen.findByText('Execution queued')).toBeVisible();

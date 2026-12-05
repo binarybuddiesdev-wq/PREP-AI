@@ -1494,3 +1494,24 @@ session`, then passed after the label correction. TheoryFeedback passes
   classes, all UI items (shared formatters, `CodingProblemWorkspace` split,
   `useTheoryPracticeSession` reducer), theory quota 403 vs 409/429 decision,
   and `server/CLAUDE.md` drift (RLS is enabled, payments exist).
+
+## 2026-12-05 - UI code review follow-up: shared utils and component split
+
+- Added shared `utils`: `formatBytes`, `formatDuration`, `createIdempotencyKey`,
+  `getCodingFilename`, and exported `getApiErrorMessage` from the barrel.
+  Removed the duplicated copies in history rows, settings, PDF and page code,
+  and replaced nine `error instanceof Error ? error.message` fallbacks with
+  `getApiErrorMessage`. Deep `@/utils/...` imports now use the barrel.
+- Split `CodingProblemWorkspace` (612 to 272 lines): `CodingOutputPanel`,
+  `CodingLanguageSelect`, a `useFullscreenDialog` hook, and
+  `CODING_LANGUAGES` in `core/coding`. Collapsed four repeated state-reset blocks
+  in `useTheoryPracticeSession` into one `clearSessionProgress`.
+- Moved inline interfaces of eight files into sibling `.types.ts` files, replaced
+  the dashboard `retryLabel` string munging with a `panelSubject` argument, and
+  fixed three tests that lacked a Redux provider after the local test mode
+  change (new `createTestStore` helper).
+- Verification: UI lint, format check, type-check, build and 759 tests pass.
+- Still open: replacing hand-styled buttons with the shadcn `Button` and a Radix
+  `Dialog` for the fullscreen editor (visual change, needs a look in the browser),
+  the `Link` import rule for components, Tailwind arbitrary-value tokens, and the
+  OpenAPI-generated UI types decision (needs an ADR).

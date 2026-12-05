@@ -1,7 +1,7 @@
 import { Bell, BellRing, Check, Trash2 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { safeInternalPath } from '@/utils/safeInternalPath';
+import { safeInternalPath } from '@/utils';
 import { cn } from '@/utils';
 import type { INotificationRowProps } from './NotificationRow.types';
 

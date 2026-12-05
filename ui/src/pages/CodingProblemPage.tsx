@@ -9,7 +9,6 @@ import type {
   CodingOutputTab,
   ICodingProblem,
   ICodingReviewRequestError,
-  IExecuteCodingBody,
 } from '@/core';
 import { ROUTES } from '@/core';
 import {
@@ -22,12 +21,8 @@ import {
   useCodingSessionCommand,
   useCodingStatsReader,
 } from '@/logic';
-
-interface ICodingExecutionAttempt {
-  operation: CodingExecutionOperation;
-  body: IExecuteCodingBody;
-  idempotencyKey: string;
-}
+import { createIdempotencyKey, getApiErrorMessage } from '@/utils';
+import type { ICodingExecutionAttempt } from './CodingProblemPage.types';
 
 export const CodingProblemPage = () => {
   const { problemId } = useParams();
@@ -150,7 +145,7 @@ const CodingProblemWorkspacePage = (props: { problem: ICodingProblem; onBack: ()
     try {
       let activeSessionId = sessionId;
       if (!activeSessionId) {
-        sessionIdempotencyKey.current ??= crypto.randomUUID();
+        sessionIdempotencyKey.current ??= createIdempotencyKey();
         const session = await startSessionCommand.mutateAsync({
           body: { problemIds: [problem.id] },
           idempotencyKey: sessionIdempotencyKey.current,
@@ -172,7 +167,7 @@ const CodingProblemWorkspacePage = (props: { problem: ICodingProblem; onBack: ()
     } catch (error: unknown) {
       setActionError({
         operation: attempt.operation,
-        message: error instanceof Error ? error.message : 'The coding request could not be sent.',
+        message: getApiErrorMessage(error, 'send the coding request'),
       });
     } finally {
       actionInProgress.current = false;
@@ -183,11 +178,11 @@ const CodingProblemWorkspacePage = (props: { problem: ICodingProblem; onBack: ()
   const handleAction = (operation: CodingExecutionOperation) => {
     if (actionInProgress.current) return;
     setReviewActionError(null);
-    if (!sessionId) sessionIdempotencyKey.current ??= crypto.randomUUID();
+    if (!sessionId) sessionIdempotencyKey.current ??= createIdempotencyKey();
     const attempt: ICodingExecutionAttempt = {
       operation,
       body: { problemId: problem.id, language, code },
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: createIdempotencyKey(),
     };
     void executeAttempt(attempt);
   };

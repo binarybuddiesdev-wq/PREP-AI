@@ -24,3 +24,5 @@ export type {
   IExecuteCodingBody,
   IStartCodingSessionBody,
 } from './coding.types';
+export { CODING_LANGUAGES } from './coding.constants';
+export type { ICodingLanguageOption } from './coding.constants';

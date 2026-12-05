@@ -1,14 +1,8 @@
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useEffect } from 'react';
 
-import type { IToastMessage } from '@/core';
 import { cn } from '@/utils';
-
-interface IToastViewportProps {
-  toasts: IToastMessage[];
-  theme: 'light' | 'dark';
-  onDismiss: (id: string) => void;
-}
+import type { IToastViewportProps, IToastItemProps } from './ToastViewport.types';
 
 const TOAST_TIMEOUT_MS = 6000;
 
@@ -50,15 +44,6 @@ export const ToastViewport = ({ toasts, theme, onDismiss }: IToastViewportProps)
     </div>
   );
 };
-
-interface IToastItemProps {
-  id: string;
-  isLight: boolean;
-  kind: keyof typeof toastAppearance;
-  message: string;
-  onDismiss: (id: string) => void;
-  toastId: string;
-}
 
 const ToastItem = ({ id, isLight, kind, message, onDismiss, toastId }: IToastItemProps) => {
   const { Icon, iconClassName, role } = toastAppearance[kind];

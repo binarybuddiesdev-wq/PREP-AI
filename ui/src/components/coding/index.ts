@@ -16,3 +16,7 @@ export type { ICodingReviewDialogProps } from './CodingReviewDialog.types';
 export type { ICodingProblemWorkspaceProps } from './CodingProblemWorkspace.types';
 export { CodingStatsBar } from './CodingStatsBar';
 export type { ICodingStatsBarProps } from './CodingStatsBar.types';
+export { CodingLanguageSelect } from './CodingLanguageSelect';
+export type { ICodingLanguageSelectProps } from './CodingLanguageSelect.types';
+export { CodingOutputPanel } from './CodingOutputPanel';
+export type { ICodingOutputPanelProps } from './CodingOutputPanel.types';

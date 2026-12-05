@@ -8,8 +8,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { rootReducer } from '@/data/store/rootReducer';
 import { enqueueToast } from '@/data';
 import { AppToastViewport } from '@/app/AppToastViewport';
-import { getApiErrorMessage } from '@/utils/apiErrorMessage';
+import { getApiErrorMessage } from '@/utils';
 import { createQueryClient } from '@/logic/queryClient';
+
+export const createTestStore = () => configureStore({ reducer: rootReducer });
 
 interface IRenderWithProvidersOptions {
   includeToastViewport?: boolean;
@@ -20,7 +22,7 @@ export const renderWithProviders = (
   initialEntries: string[] = ['/'],
   options: IRenderWithProvidersOptions = {}
 ) => {
-  const store = configureStore({ reducer: rootReducer });
+  const store = createTestStore();
   const queryClient = createQueryClient((error) =>
     store.dispatch(
       enqueueToast({

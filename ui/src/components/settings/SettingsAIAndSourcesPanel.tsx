@@ -1,13 +1,8 @@
 import { FileText, RotateCw, Trash2 } from 'lucide-react';
 
 import type { IPdfSource } from '@/core';
+import { formatBytes } from '@/utils';
 import type { ISettingsAIAndSourcesPanelProps } from './SettingsAIAndSourcesPanel.types';
-
-const formatBytes = (byteSize: number) => {
-  if (byteSize < 1024) return `${byteSize} B`;
-  if (byteSize < 1024 * 1024) return `${Math.round(byteSize / 1024)} KB`;
-  return `${(byteSize / (1024 * 1024)).toFixed(1)} MB`;
-};
 
 const isSourceReady = (source: IPdfSource) => source.status === 'ready';
 

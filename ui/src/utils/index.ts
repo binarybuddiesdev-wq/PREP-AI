@@ -7,3 +7,8 @@ export { toTheorySessionCsv } from './toTheorySessionCsv';
 export { toCodingSessionCsv } from './toCodingSessionCsv';
 export { formatCodingValue } from './formatCodingValue';
 export { getCodingArgumentNames } from './getCodingArgumentNames';
+export { formatBytes } from './formatBytes';
+export { formatDuration } from './formatDuration';
+export { createIdempotencyKey } from './createIdempotencyKey';
+export { getApiErrorMessage } from './apiErrorMessage';
+export { getCodingFilename } from './getCodingFilename';

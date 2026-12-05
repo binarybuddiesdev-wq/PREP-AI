@@ -10,7 +10,7 @@ import {
   SessionHistoryTable,
 } from '@/components/history';
 import { ROUTES } from '@/core';
-import { getApiErrorMessage } from '@/utils/apiErrorMessage';
+import { getApiErrorMessage } from '@/utils';
 import {
   useCodingProblemsReader,
   useCodingSessionDetailReader,

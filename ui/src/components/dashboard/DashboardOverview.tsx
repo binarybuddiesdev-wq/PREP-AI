@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { ROUTES } from '@/core';
-import { getApiErrorMessage } from '@/utils/apiErrorMessage';
+import { getApiErrorMessage } from '@/utils';
 import { DashboardPracticeCoding } from './DashboardPracticeCoding';
 import { ScoreTrendChart } from './ScoreTrendChart';
 import type { IDashboardPanelStatus, IDashboardOverviewProps } from './DashboardOverview.types';
+
+const WAVING_HAND = '\u{1F44B}';
 
 const greetingForCurrentTime = (): string => {
   const hour = new Date().getHours();
@@ -18,7 +20,7 @@ const greetingForCurrentTime = (): string => {
 
 const getPanelContent = (
   status: IDashboardPanelStatus,
-  retryLabel: string,
+  panelSubject: string,
   emptyLabel: string,
   content: ReactNode
 ): ReactNode => {
@@ -35,10 +37,7 @@ const getPanelContent = (
       <div role="alert" className="space-y-3">
         <p className="text-sm text-[var(--danger-strong)]">
           {status.error
-            ? getApiErrorMessage(
-                status.error,
-                `load ${retryLabel.toLowerCase().replace(/^retry /, '')}`
-              )
+            ? getApiErrorMessage(status.error, `load ${panelSubject}`)
             : 'This dashboard data could not be loaded.'}
         </p>
         <button
@@ -51,7 +50,7 @@ const getPanelContent = (
             aria-hidden="true"
             className={`size-3.5 ${status.isFetching ? 'animate-spin' : ''}`}
           />
-          {status.isFetching ? 'Retrying…' : retryLabel}
+          {status.isFetching ? 'Retrying…' : `Retry ${panelSubject}`}
         </button>
       </div>
     );
@@ -138,12 +137,11 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
             <X aria-hidden="true" className="size-4" />
           </button>
           <h2 className="mb-3 pr-10 text-base font-semibold text-[var(--text-h)]">
-            Welcome to PrepAI {String.fromCodePoint(0x1f44b)} Complete your setup to personalize
-            your practice
+            Welcome to PrepAI {WAVING_HAND} Complete your setup to personalize your practice
           </h2>
           {getPanelContent(
             settingsStatus,
-            'Retry setup checklist',
+            'setup checklist',
             'Setup checklist unavailable',
             <ul className="flex flex-wrap gap-x-4 gap-y-2">
               {summary.setupChecklist.map((item) => (
@@ -170,7 +168,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
       )}
       <header className="mb-[2px] max-[480px]:mb-[-2px]">
         <h1 className="m-0 text-[1.35rem] font-bold text-[var(--text-h)]">
-          {greetingForCurrentTime()}, {name} {String.fromCodePoint(0x1f44b)}
+          {greetingForCurrentTime()}, {name} {WAVING_HAND}
         </h1>
         <p className="!mt-1 text-sm text-[var(--dim)] max-[480px]:!mt-2">
           {metrics.completedSessions > 0
@@ -264,7 +262,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
             <div className="p-4 sm:p-5">
               {getPanelContent(
                 theoryStatus,
-                'Retry recent sessions',
+                'recent sessions',
                 'No sessions yet',
                 summary.recentSessions.length > 0 ? (
                   <table
@@ -361,7 +359,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
             <div className="p-4 sm:p-5">
               {getPanelContent(
                 weakAreasStatus,
-                'Retry suggestions',
+                'suggestions',
                 'No weak areas to work on yet',
                 summary.suggestions.length > 0 ? (
                   <div className="space-y-3">
@@ -391,7 +389,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
           <section className="app-shell-panel rounded-xl border border-[var(--border)] bg-[var(--card)] p-7 text-center">
             {getPanelContent(
               theoryStatus,
-              'Retry streak',
+              'streak',
               'No completed practice yet.',
               <>
                 <p className="m-0 text-[2.8rem] font-bold leading-none tabular-nums text-[var(--accent-strong)]">
@@ -436,7 +434,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
             <div className="p-4 sm:p-5">
               {getPanelContent(
                 scoreTrendStatus,
-                'Retry score trend',
+                'score trend',
                 'Complete a practice session to see your scores.',
                 summary.scoreTrend.length > 0 ? (
                   <ScoreTrendChart points={summary.scoreTrend} />
@@ -452,7 +450,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
             <div className="space-y-4 p-4 sm:p-5">
               {getPanelContent(
                 weakAreasStatus,
-                'Retry weak areas',
+                'weak areas',
                 'No weak areas to work on yet',
                 summary.suggestions.length > 0 ? (
                   <ul className="space-y-4">

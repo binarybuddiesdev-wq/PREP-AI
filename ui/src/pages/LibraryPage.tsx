@@ -3,16 +3,8 @@ import { useSearchParams } from 'react-router';
 
 import { PdfLibrary } from '@/components/pdf/PdfLibrary';
 import { usePdfContentReader, usePdfDeleteCommand, usePdfSourcesReader } from '@/logic';
-
-interface IPdfContentState {
-  sourceId: string | null;
-  status: 'idle' | 'loading' | 'ready' | 'failed';
-  url: string | null;
-  error: string | null;
-}
-
-const getErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : 'The PDF preview could not be loaded.';
+import { getApiErrorMessage } from '@/utils';
+import type { IPdfContentState } from './LibraryPage.types';
 
 export const LibraryPage = () => {
   const loadPdfContent = usePdfContentReader();
@@ -68,7 +60,7 @@ export const LibraryPage = () => {
             sourceId: selectedSource.id,
             status: 'failed',
             url: null,
-            error: getErrorMessage(error),
+            error: getApiErrorMessage(error, 'load the PDF preview'),
           });
         }
       });
@@ -91,7 +83,7 @@ export const LibraryPage = () => {
       const failed = results.find((result) => result.status === 'rejected');
       setDeleteError(
         failed?.status === 'rejected'
-          ? getErrorMessage(failed.reason)
+          ? getApiErrorMessage(failed.reason, 'load the PDF preview')
           : 'Some selected PDFs could not be deleted. Refresh the Library and try again.'
       );
       void sourcesQuery.refetch();
@@ -105,7 +97,9 @@ export const LibraryPage = () => {
       sources={sources}
       selectedSource={selectedSource}
       isLoading={sourcesQuery.isPending}
-      listError={sourcesQuery.isError ? getErrorMessage(sourcesQuery.error) : null}
+      listError={
+        sourcesQuery.isError ? getApiErrorMessage(sourcesQuery.error, 'load the PDF preview') : null
+      }
       contentUrl={matchingContent && contentState.status === 'ready' ? contentState.url : null}
       contentLoading={contentLoading}
       contentError={matchingContent && contentState.status === 'failed' ? contentState.error : null}

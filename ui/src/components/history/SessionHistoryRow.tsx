@@ -1,25 +1,8 @@
 import { Check, ChevronDown, ChevronRight, Lightbulb } from 'lucide-react';
 
 import type { ITheoryAnswer } from '@/core';
-import { formatDate } from '@/utils';
+import { formatDate, formatDuration } from '@/utils';
 import type { ISessionHistoryRowProps } from './SessionHistoryRow.types';
-
-const MILLISECONDS_PER_MINUTE = 60_000;
-
-const formatSessionDuration = (startedAt: string, completedAt: string | null) => {
-  if (!completedAt) return '—';
-
-  const durationInMilliseconds = Date.parse(completedAt) - Date.parse(startedAt);
-  if (!Number.isFinite(durationInMilliseconds) || durationInMilliseconds < 0) return '—';
-
-  const totalMinutes = Math.floor(durationInMilliseconds / MILLISECONDS_PER_MINUTE);
-  if (totalMinutes === 0) return '<1 min';
-
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${totalMinutes} min`;
-  return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`;
-};
 
 const answerStatusLabel = (answer: ITheoryAnswer) => {
   switch (answer.status) {
@@ -105,7 +88,7 @@ export const SessionHistoryRow = (props: ISessionHistoryRowProps) => {
           </span>
         </td>
         <td className="whitespace-nowrap px-4 py-[0.7rem] text-[0.825rem] text-[var(--text)]">
-          {formatSessionDuration(session.startedAt, session.completedAt)}
+          {formatDuration(session.startedAt, session.completedAt) ?? '—'}
         </td>
         <td className="whitespace-nowrap px-4 py-[0.7rem] text-[0.825rem]">
           <span

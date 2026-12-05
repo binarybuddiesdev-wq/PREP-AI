@@ -1,8 +1,11 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { rootReducer } from '@/data/store/rootReducer';
 import type { IStartTheorySessionBody, ISubmitTheoryAnswerBody } from '@/core';
 import { completeTheorySession, startTheorySession, submitTheoryAnswer } from '@/service/api';
 import { dashboardKeys } from '../dashboard';
@@ -40,7 +43,9 @@ const sessionResult = {
 const createWrapper =
   (queryClient: QueryClient) =>
   ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <Provider store={configureStore({ reducer: rootReducer })}>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </Provider>
   );
 
 describe('theory session commands', () => {

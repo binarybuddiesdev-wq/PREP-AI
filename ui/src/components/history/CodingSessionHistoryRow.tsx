@@ -1,23 +1,8 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
-import { formatDate } from '@/utils';
+import { formatDate, formatDuration } from '@/utils';
 import { CodingSubmissionDetail } from './CodingSubmissionDetail';
 import type { ICodingSessionHistoryRowProps } from './CodingSessionHistoryRow.types';
-
-const MILLISECONDS_PER_MINUTE = 60_000;
-
-const formatSessionDuration = (startedAt: string, completedAt: string | null) => {
-  if (!completedAt) return '—';
-  const duration = Date.parse(completedAt) - Date.parse(startedAt);
-  if (!Number.isFinite(duration) || duration < 0) return '—';
-
-  const minutes = Math.floor(duration / MILLISECONDS_PER_MINUTE);
-  if (minutes === 0) return '<1 min';
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  if (hours === 0) return `${minutes} min`;
-  return remainingMinutes === 0 ? `${hours} hr` : `${hours} hr ${remainingMinutes} min`;
-};
 
 export const CodingSessionHistoryRow = (props: ICodingSessionHistoryRowProps) => {
   const {
@@ -63,7 +48,7 @@ export const CodingSessionHistoryRow = (props: ICodingSessionHistoryRowProps) =>
           {session.problemsSolved}
         </td>
         <td className="whitespace-nowrap px-4 py-[0.7rem] text-[0.825rem] text-[var(--text)]">
-          {formatSessionDuration(session.startedAt, session.completedAt)}
+          {formatDuration(session.startedAt, session.completedAt) ?? '—'}
         </td>
         <td className="whitespace-nowrap px-4 py-[0.7rem] text-[0.825rem] text-[var(--text)]">
           {session.status === 'completed' && session.completedAt ? 'Completed' : 'In progress'}

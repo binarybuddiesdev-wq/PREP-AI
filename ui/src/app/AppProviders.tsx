@@ -5,7 +5,7 @@ import { BrowserRouter } from 'react-router';
 import { enqueueToast, store } from '@/data';
 import { createQueryClient } from '@/logic';
 import { AuthProvider } from '@/service/auth';
-import { getApiErrorMessage } from '@/utils/apiErrorMessage';
+import { getApiErrorMessage } from '@/utils';
 
 interface IAppProvidersProps {
   children: ReactNode;

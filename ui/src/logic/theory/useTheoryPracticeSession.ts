@@ -6,7 +6,7 @@ import type {
   ISubmitTheoryAnswerBody,
   ITheorySession,
 } from '@/core';
-import { getApiErrorMessage } from '@/utils/apiErrorMessage';
+import { createIdempotencyKey, getApiErrorMessage } from '@/utils';
 import { useTheoryAnswerCommand } from './useTheoryAnswerCommand';
 import { useTheoryCompleteSessionCommand } from './useTheoryCompleteSessionCommand';
 import { useTheoryEvaluationReader } from './useTheoryEvaluationReader';
@@ -16,8 +16,6 @@ import { isPdfQuestionGenerationPending } from './pdfQuestionGeneration';
 
 export type TheoryPracticePhase =
   'setup' | 'loading' | 'error' | 'question' | 'submitted' | 'empty' | 'complete';
-
-const createIdempotencyKey = () => globalThis.crypto.randomUUID();
 
 export const useTheoryPracticeSession = () => {
   const startCommand = useTheorySessionCommand();
@@ -94,6 +92,22 @@ export const useTheoryPracticeSession = () => {
     });
   }, [evaluation]);
 
+  const clearSessionProgress = useCallback(() => {
+    setCompletedSession(null);
+    setSavedAnswers([]);
+    setCurrentAnswer(null);
+    setPendingSubmission(null);
+    pendingSubmissionRef.current = null;
+    setQuestionIndex(0);
+    setView('question');
+    setAnswerDraft('');
+    setElapsedSeconds(0);
+    setSubmitError(null);
+    setCompletionError(null);
+    setEndRequested(false);
+    setCompletionAttempted(false);
+  }, []);
+
   const completeSession = useCallback(async (): Promise<ITheorySession | null> => {
     if (!sessionId || completionLock.current || completionCommand.isPending || evaluationPending) {
       return null;
@@ -107,9 +121,7 @@ export const useTheoryPracticeSession = () => {
       setView('complete');
       return completed;
     } catch (error) {
-      setCompletionError(
-        error instanceof Error ? error.message : 'Could not complete the session.'
-      );
+      setCompletionError(getApiErrorMessage(error, 'complete the session'));
       return null;
     } finally {
       completionLock.current = false;
@@ -147,16 +159,7 @@ export const useTheoryPracticeSession = () => {
           idempotencyKey: createIdempotencyKey(),
         });
         setSession(startedSession);
-        setCompletedSession(null);
-        setCompletionAttempted(false);
-        setEndRequested(false);
-        setSavedAnswers([]);
-        setCurrentAnswer(null);
-        setPendingSubmission(null);
-        pendingSubmissionRef.current = null;
-        setQuestionIndex(0);
-        setAnswerDraft('');
-        setView('question');
+        clearSessionProgress();
         return startedSession;
       } catch (error) {
         setStartError(getApiErrorMessage(error, 'start this practice session'));
@@ -165,7 +168,7 @@ export const useTheoryPracticeSession = () => {
         startLock.current = false;
       }
     },
-    [session, startCommand]
+    [clearSessionProgress, session, startCommand]
   );
 
   const advance = useCallback(() => {
@@ -224,7 +227,7 @@ export const useTheoryPracticeSession = () => {
       setView('submitted');
       return true;
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Could not save your answer.');
+      setSubmitError(getApiErrorMessage(error, 'save your answer'));
       return false;
     } finally {
       submitLock.current = false;
@@ -287,9 +290,7 @@ export const useTheoryPracticeSession = () => {
       try {
         await completionCommand.mutateAsync(sessionId);
       } catch (error) {
-        setCompletionError(
-          error instanceof Error ? error.message : 'Could not complete the current session.'
-        );
+        setCompletionError(getApiErrorMessage(error, 'complete the current session'));
         startLock.current = false;
         completionLock.current = false;
         setIsRestarting(false);
@@ -305,37 +306,15 @@ export const useTheoryPracticeSession = () => {
           idempotencyKey: createIdempotencyKey(),
         });
         setSession(startedSession);
-        setCompletedSession(null);
-        setCompletionAttempted(false);
-        setEndRequested(false);
-        setSavedAnswers([]);
-        setCurrentAnswer(null);
-        setPendingSubmission(null);
-        pendingSubmissionRef.current = null;
-        setQuestionIndex(0);
-        setAnswerDraft('');
-        setElapsedSeconds(0);
-        setSubmitError(null);
-        setCompletionError(null);
-        setView('question');
+        clearSessionProgress();
         answerCommand.reset();
         setRestartBody(null);
         return startedSession;
       } catch (error) {
         setSession(null);
-        setCompletedSession(null);
-        setSavedAnswers([]);
-        setCurrentAnswer(null);
-        setPendingSubmission(null);
-        pendingSubmissionRef.current = null;
-        setQuestionIndex(0);
-        setAnswerDraft('');
-        setElapsedSeconds(0);
-        setSubmitError(null);
-        setCompletionError(null);
-        setView('question');
+        clearSessionProgress();
         answerCommand.reset();
-        setStartError(error instanceof Error ? error.message : 'Could not restart this session.');
+        setStartError(getApiErrorMessage(error, 'restart this session'));
         setRestartBody(null);
         return null;
       } finally {
@@ -345,6 +324,7 @@ export const useTheoryPracticeSession = () => {
     },
     [
       answerCommand,
+      clearSessionProgress,
       completionCommand,
       evaluationPending,
       evaluationQuery.isError,
@@ -360,24 +340,12 @@ export const useTheoryPracticeSession = () => {
 
   const reset = useCallback(() => {
     setSession(null);
-    setCompletedSession(null);
-    setSavedAnswers([]);
-    setCurrentAnswer(null);
-    setPendingSubmission(null);
-    pendingSubmissionRef.current = null;
-    setQuestionIndex(0);
-    setView('question');
-    setAnswerDraft('');
-    setElapsedSeconds(0);
+    clearSessionProgress();
     setStartError(null);
-    setSubmitError(null);
-    setCompletionError(null);
     setRestartBody(null);
-    setEndRequested(false);
-    setCompletionAttempted(false);
     answerCommand.reset();
     completionCommand.reset();
-  }, [answerCommand, completionCommand]);
+  }, [answerCommand, clearSessionProgress, completionCommand]);
 
   const setDraft = useCallback((value: string) => {
     if (pendingSubmissionRef.current) return;

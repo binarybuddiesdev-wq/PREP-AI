@@ -1,4 +1,5 @@
 import { getHttpStatus } from '@/service/api';
+import { getApiErrorMessage } from '@/utils';
 import type { ICodingReviewRequestError } from '@/core';
 
 const DAILY_REVIEW_LIMIT_MESSAGE = 'Daily AI code review limit reached';
@@ -14,7 +15,7 @@ export const getCodingReviewRequestError = (error: unknown): ICodingReviewReques
   }
 
   return {
-    message: error instanceof Error ? error.message : 'The AI review request could not be sent.',
+    message: getApiErrorMessage(error, 'send the AI review request'),
     canRetry: true,
   };
 };

@@ -9,22 +9,10 @@ import {
   usePdfSourcesReader,
   usePdfUploadCommand,
 } from '@/logic';
+import { createIdempotencyKey, getApiErrorMessage } from '@/utils';
+import type { IUploadAttempt } from './SettingsDocumentsPage.types';
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
-
-interface IUploadAttempt {
-  file: File;
-  idempotencyKey: string;
-}
-
-const createIdempotencyKey = () => {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-};
-
-const getErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 
 export const SettingsDocumentsPage = () => {
   const sourcesQuery = usePdfSourcesReader();
@@ -78,7 +66,7 @@ export const SettingsDocumentsPage = () => {
       },
       {
         onSuccess: () => setUploadAttempt(null),
-        onError: (error) => setUploadError(getErrorMessage(error)),
+        onError: (error) => setUploadError(getApiErrorMessage(error, 'upload your document')),
       }
     );
   };
@@ -120,7 +108,11 @@ export const SettingsDocumentsPage = () => {
       <PdfDocumentManager
         sources={sourcesQuery.data ?? []}
         isLoading={sourcesQuery.isPending}
-        listError={sourcesQuery.isError ? getErrorMessage(sourcesQuery.error) : null}
+        listError={
+          sourcesQuery.isError
+            ? getApiErrorMessage(sourcesQuery.error, 'load your documents')
+            : null
+        }
         isUploading={uploadCommand.isPending}
         uploadFileName={uploadAttempt?.file.name ?? null}
         uploadError={uploadError}
@@ -130,9 +122,9 @@ export const SettingsDocumentsPage = () => {
         confirmingDeleteId={confirmingDeleteId}
         actionError={
           reindexCommand.error
-            ? getErrorMessage(reindexCommand.error)
+            ? getApiErrorMessage(reindexCommand.error, 'update your documents')
             : deleteCommand.error
-              ? getErrorMessage(deleteCommand.error)
+              ? getApiErrorMessage(deleteCommand.error, 'update your documents')
               : null
         }
         onFilesSelected={(file) => void onFilesSelected(file)}
