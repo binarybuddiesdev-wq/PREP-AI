@@ -11,9 +11,8 @@ How `ui/` tests are written, and the traps in this repo's setup. The gate that r
 
 - **Runner:** Vitest 4 with `environment: 'jsdom'` and `globals: true` (`ui/vitest.config.ts`); the alias `@` → `src`.
 - **Libraries:** `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom` (matchers registered in `src/test/setup.ts`).
-- **Discovery:** `**/*.{test,spec}.?(c|m)[jt]s?(x)`. Put a test **next to the code** as `Name.test.tsx` (`useThing.test.ts` for a hook).
+- **Discovery:** Vitest's default `**/*.{test,spec}.?(c|m)[jt]s?(x)`. Put a test **next to the code** as `Name.test.tsx` (`useThing.test.ts` for a hook); every layer already has colocated tests.
 - **Not installed:** `msw`. Do not assume network interception exists; mock the API client (below). Adding a dependency goes through `ui-upgrade-packages`.
-- **Current state:** UI tests are colocated beside components, pages, logic, service functions, core contracts, and utilities. Add or update focused tests for changed user-visible behavior; do not rely on whole-page snapshots.
 
 ## Traps in this repo
 
@@ -36,25 +35,15 @@ How `ui/` tests are written, and the traps in this repo's setup. The gate that r
 
 ## Rendering with the app's providers
 
-The app wraps everything in Clerk, Redux, TanStack Query and the router (`main.tsx`). A component that uses them needs them in the test. Write one helper for the file (or share one in `src/test/`):
+The app wraps everything in auth, Redux, TanStack Query and the router (`app/AppProviders.tsx`). Render with the shared helper instead of writing your own:
 
 ```tsx
-import { render } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
-import type { ReactElement } from 'react';
+import { renderWithProviders } from '@/test/renderWithProviders';
 
-export const renderWithProviders = (ui: ReactElement) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>{ui}</MemoryRouter>
-    </QueryClientProvider>
-  );
-};
+renderWithProviders(<SettingsForm />, ['/settings']);
 ```
 
-`retry: false` matters: the default retries a failed query three times, which turns an error-state test into a timeout. Wrap with the Redux `Provider` and the real `store` only when the component reads it.
+It builds a fresh Redux store and a fresh `createQueryClient()` per call, sets `retry: false` (otherwise the app's retry policy turns an error-state test into a timeout), and wraps the element in a `MemoryRouter` at the given entries. Pass `{ includeToastViewport: true }` as the third argument to assert on global error toasts. Auth is not included: mock Clerk (below).
 
 ## Mocking Clerk and the API client
 
@@ -62,46 +51,46 @@ export const renderWithProviders = (ui: ReactElement) => {
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 
+const serviceMocks = vi.hoisted(() => ({ getSettings: vi.fn() }));
+
 vi.mock('@clerk/clerk-react', () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: vi.fn() }),
+  useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: vi.fn(), signOut: vi.fn() }),
   useUser: () => ({ isLoaded: true, user: { id: 'user_1', firstName: 'Asha' } }),
-  SignedIn: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SignedOut: () => null,
 }));
 
-const getSettings = vi.fn();
-vi.mock('@/service/api', () => ({
-  useApiClient: () => ({}),
-  getSettings: (...args: unknown[]) => getSettings(...args),
+vi.mock('@/service/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/service/api')>()),
+  getSettings: serviceMocks.getSettings,
 }));
 
 describe('SettingsForm', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('shows an error message when the settings fail to load', async () => {
-    getSettings.mockRejectedValue(new Error('boom'));
+    serviceMocks.getSettings.mockRejectedValue(new Error('boom'));
     renderWithProviders(<SettingsForm />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i);
   });
 });
 ```
 
-Notes: `vi.mock` calls are hoisted and must be at the **top level** of the file, never inside `describe` or `beforeEach`. The mock factory cannot reference a variable declared later unless it is created with `vi.hoisted` or accessed lazily as above.
+`vi.mock` calls are hoisted to the top of the file, so they must sit at the **top level**, never inside `describe` or `beforeEach`, and a factory can reference only variables created with `vi.hoisted`. Spreading `importOriginal` keeps the real `createApiClient` and `getHttpStatus` while replacing one endpoint function.
 
 ## Testing a hook
 
 ```ts
 import { renderHook, waitFor } from '@testing-library/react';
-// wrap with the QueryClientProvider from the helper above
-const { result } = renderHook(() => useUserSettings(), { wrapper });
-await waitFor(() => expect(result.current.settingsQuery.isSuccess).toBe(true));
+
+// wrapper: a QueryClientProvider (and the Redux Provider if the hook reads it)
+const { result } = renderHook(() => useSettingsReader(), { wrapper });
+await waitFor(() => expect(result.current.isSuccess).toBe(true));
 ```
 
-Test what the hook returns for a user (data, loading, error), not its internal calls.
+Test what the hook returns for a user (data, loading, error), not its internal calls. `logic/user/useUserReader.test.tsx` is the reference.
 
 ## Playwright is not unit testing
 
-`e2e/ui/*.spec.ts` at the repo root is the Playwright smoke suite (`pnpm test:ui` from the root). It needs both dev servers running (`server/` has no `dev` script; start it with `start:dev`). Use it for a routed flow, not for component logic.
+`e2e/ui/*.spec.ts` at the repo root is the Playwright smoke suite: `pnpm exec playwright test --project=ui` from the root (the root `pnpm test:ui` opens Playwright's interactive UI mode). It needs both dev servers running (`server/` has no `dev` script; start it with `start:dev`). Use it for a routed flow, not for component logic.
 
 ## Common mistakes
 
@@ -112,7 +101,7 @@ Test what the hook returns for a user (data, loading, error), not its internal c
 | `getByTestId` for a button                  | `getByRole('button', { name })`                            |
 | `fireEvent.click`                           | `await user.click`                                         |
 | `setTimeout`/sleep to wait                  | `findBy…` or `waitFor`                                     |
-| Error-state test times out                  | `retry: false` on the test `QueryClient`                   |
+| Error-state test times out                  | `renderWithProviders`, or `retry: false` on your client    |
 | Shared `QueryClient` across tests           | A fresh one per test; its cache leaks otherwise            |
 | `vi.mock` inside `describe`                 | Top level of the file                                      |
 | Asserting `useState` values                 | Assert what the DOM shows                                  |

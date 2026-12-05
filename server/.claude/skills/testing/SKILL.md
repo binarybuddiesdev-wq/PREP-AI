@@ -1,27 +1,25 @@
 ---
 name: testing
-description: Use when writing, changing or debugging a server unit spec in PrepAI — *.spec.ts files, service and controller mocks, guard overrides, Mastra mocks, coverage thresholds, or vitest configuration. Server (NestJS, Vitest, SWC) only; ui/ tests use frontend-testing.
+description: Use when writing, changing or debugging a server spec in PrepAI — *.spec.ts unit specs, *.e2e-spec.ts database integration specs, service and controller mocks, guard overrides, Mastra mocks, coverage thresholds, or vitest configuration. Server (NestJS, Vitest, SWC) only; ui/ tests use frontend-testing.
 ---
 
 # Server Testing
 
-How server specs are written and what they can and cannot prove. The gate that runs them is `server-verify-implementation`.
+How server specs are written and what they can and cannot prove. The gate that runs them is `server-verify-implementation`; frontend tests are `frontend-testing`.
 
 ## When to use
 
-- Creating or editing a `*.spec.ts` (controller or service)
+- Creating or editing a `*.spec.ts` (controller or service) or a `test/e2e/*.e2e-spec.ts`
 - Deciding how to mock Prisma, a service, a guard or `mastra.config.js`
 - Adjusting `vitest.config.ts` or the 90% coverage thresholds
 - Debugging a spec that fails on mock shape, token or import
 
-Frontend tests are `frontend-testing`.
-
 ## Setup at a glance
 
-- **Runner:** Vitest with SWC (`unplugin-swc`), `globals: true`. `describe`, `it`, `expect`, `vi`, `beforeEach` are global, though the existing specs also import them from `'vitest'`; either is fine, stay consistent within a file.
+- **Runner:** Vitest with SWC (`unplugin-swc`), `globals: true`. `describe`, `it`, `expect`, `vi`, `beforeEach` are global; the existing specs also import them from `'vitest'`. Either is fine; stay consistent within a file.
 - **Mocks:** `vi.fn()` only, never `jest.fn()`.
-- **Discovery:** `src/**/*.spec.ts` (unit). `test/e2e/**/*.e2e-spec.ts` is configured but **has no files**.
-- **Coverage:** v8, **90%** on lines, statements, functions and branches. Excluded: `main.ts`, `*.module.ts`, `*.types.ts`, `src/types/`, barrels, `src/config/`.
+- **Discovery:** unit specs are `src/**/*.spec.ts` (`vitest.config.ts`); database integration specs are `test/e2e/**/*.e2e-spec.ts` (`vitest.config.e2e.ts`).
+- **Coverage:** v8, **90%** on lines, statements, functions and branches. Bootstrap, `*.module.ts`, types, barrels, generated code and `src/config/` are excluded; the exact list is in `vitest.config.ts`.
 - **Imports:** relative and `@/` imports end in `.js`.
 - **Run one spec:** `pnpm vitest run src/modules/<name>/<name>.service.spec.ts` from `server/`.
 
@@ -48,29 +46,19 @@ PrepAI's specs replace Prisma with hand-built objects. That makes them fast, and
 - that a unique index rejects a duplicate, or that an index exists;
 - cascade, relation or transaction behaviour;
 - a `Json` column round trip;
-- Mongo and Postgres semantics.
+- Mongo and Postgres semantics, or PostgreSQL row-level security.
 
-Real database integration tests live under `test/e2e/` and are separate from
-the mocked unit suite. Run `pnpm test:e2e` only when `DATABASE_URL` and
-`POSTGRESQL_URL` target the dedicated integration databases. The supported,
-safe entry point is root `pnpm test:database:isolation`; it starts fresh,
-isolated Podman databases, applies the Prisma schemas and removes only that
-test project afterward. See [ADR-0011](../../../../docs/adr/0011-isolated-database-integration-tests.md).
-
-Until a test exercises a behavior against a real database:
+In every unit spec:
 
 1. **Assert the arguments, not just the result.** Prove the service builds the scoped query: `expect(prisma.question.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ topicId }) }))`, and `findFirst` with `{ where: { id, userId } }` for owned data.
 2. **Write the cross-user case.** Stub the lookup to return `null` and assert `NotFoundException`; a happy-path-only spec does not test isolation.
-3. **Say it plainly in your report:** "database behaviour (constraints, indexes, cascades) is not exercised by unit tests." Never claim a constraint or index is verified because a mocked spec is green.
+3. **Say it plainly in your report** when no real-database test covers the behaviour: "database behaviour (constraints, indexes, cascades) is not exercised by unit tests." Never claim a constraint or index is verified because a mocked spec is green.
 
-## E2E state
+## Database integration specs
 
-`vitest.config.e2e.ts` discovers `server/test/e2e/**/*.e2e-spec.ts`. The real
-database isolation spec runs services directly and does not need the API,
-Redis, Clerk, or Piston. Use the root isolated runner; direct `pnpm test:e2e`
-requires an already provisioned disposable database and the guarded test URLs.
-Playwright smoke specs live at the repo root in `e2e/` (see
-`server-verify-implementation` for how to run them and the dev-server caveat).
+`server/test/e2e/*.e2e-spec.ts` run services against real MongoDB and PostgreSQL (two-user isolation, RLS, idempotency, uniqueness). They call services directly and need no API, Redis, Clerk or Piston. Run them through the root **`pnpm test:database:isolation`**, which starts fresh Podman databases, applies the schemas and removes only its own containers ([ADR-0011](../../../../docs/adr/0011-isolated-database-integration-tests.md)). A direct `pnpm test:e2e` in `server/` is only for when `DATABASE_URL` and `POSTGRESQL_URL` already target disposable integration databases.
+
+Playwright smoke specs live at the repo root in `e2e/`; `server-verify-implementation` covers how to run them.
 
 ## Task → reference
 
@@ -95,7 +83,7 @@ Playwright smoke specs live at the repo root in `e2e/` (see
 | Happy path only                                | branches under 90%                        | A test per `throw` and per branch              |
 | Real service in a controller spec              | slow, hits the database                   | `useValue` mock                                |
 
-## Adding a spec
+## Adding a unit spec
 
 1. Read the reference: `topic.controller.spec.ts` and `topic.service.spec.ts`.
 2. Create it next to the source: `modules/<name>/<name>.controller.spec.ts` and `<name>.service.spec.ts`.

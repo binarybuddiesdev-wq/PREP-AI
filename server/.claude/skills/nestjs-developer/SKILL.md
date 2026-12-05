@@ -20,12 +20,12 @@ Not for `ui/`: that is `react-developer`.
 ## The backend at a glance
 
 - **Framework:** NestJS 11 on **Fastify** (never Express). Routes live under `/api/v1/<module>`; Swagger at `http://localhost:3000/docs`.
-- **Modules:** ESM / NodeNext. Every relative import ends in `.js`. Path alias `@/*` → `src/*`.
+- **Module system:** ESM / NodeNext. Path alias `@/*` → `src/*`.
 - **Auth:** `ClerkAuthGuard` + `RolesGuard` together at controller level; `@Public()` opts out, `@Roles('ADMIN')` restricts.
 - **Validation:** `class-validator` DTOs by default; `ZodValidationPipe` where a Zod schema is reused (the Mastra endpoints).
 - **Logging:** `nestjs-pino`, `@InjectPinoLogger(X.name)`.
-- **Data:** Prisma, two clients — `PrismaService` (Mongo) and `PrismaPostgresqlService` (Postgres, no-ops if `POSTGRESQL_URL` is unset).
-- **Cache:** global `CacheModule` on Redis. **AI:** Mastra agents.
+- **Data:** Prisma, two clients: `PrismaService` (Mongo) and `PrismaPostgresqlService` (Postgres; its client is `undefined` when `POSTGRESQL_URL` is unset).
+- **Redis and jobs:** `RedisService` (`common/redis/`) for quota counters and caching; BullMQ queues through `common/jobs/`, consumed by the separate worker (`src/worker.main.ts`). **AI:** Mastra agents.
 
 ## Non-negotiable rules
 
@@ -46,15 +46,17 @@ One line each. The full rule, with a correct and a wrong example, is in [`refere
 
 ## Layer boundaries
 
-| Directory                    | May import from                                                                                                      | Must not import                                             |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `server/src/modules/<name>/` | `common/`, `@/common`, `@prisma/client`, other modules **only through their Nest module** (`imports: [OtherModule]`) | another module's internals                                  |
-| `server/src/common/`         | nothing from `modules/`                                                                                              | modules                                                     |
-| `server/src/config/`         | `@/common`                                                                                                           | modules                                                     |
-| `server/src/prisma/`         | nothing                                                                                                              | modules                                                     |
-| `server/src/mastra/`         | `@/common`                                                                                                           | modules (agents are reached through the `mastra` singleton) |
+| Directory                    | May import from                                                                                                       | Must not import                                             |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `server/src/modules/<name>/` | `@/common`, `@/prisma`, `@prisma/client`, other modules **only through their Nest module** (`imports: [OtherModule]`) | another module's internals                                  |
+| `server/src/common/`         | `@/prisma`                                                                                                            | modules                                                     |
+| `server/src/config/`         | `@/common`                                                                                                            | modules                                                     |
+| `server/src/prisma/`         | nothing                                                                                                               | modules                                                     |
+| `server/src/mastra/`         | `@/common`                                                                                                            | modules (agents are reached through the `mastra` singleton) |
 
 The root `eslint.config.js` declares a `no-restricted-imports` rule against deep imports into another module's internals; do not rely on it alone. A controller reaching Prisma directly, or business logic in a controller, passes lint and is still a violation.
+
+Backlog, not precedent: `common/guards/clerk-auth.guard.ts`, `config/` and `prisma/` import `MetricsService` from `modules/metrics/`. Do not add another such import.
 
 ## Naming
 
@@ -87,12 +89,10 @@ Read the matching reference before doing that kind of work.
 ## Conventions this project does not follow
 
 - **Default exports.** Everything on the server is a named export.
-- **Express anywhere.** Fastify only.
-- **Reading `process.env` in services, controllers or guards you write.** `ConfigService` only (rule 8).
 - **Mongoose / TypeORM / MikroORM.** Prisma only.
 - **Jest.** Vitest.
 - **Inline Swagger response shapes in a controller.** They live in `common/schemas/<name>/`.
 
 ## When in doubt
 
-Read `server/src/modules/topic/` end to end and mirror it. Where the existing code does something these rules do not cover, the existing code is the source of truth. Where it **contradicts** a rule, the rule wins for new code and the existing file is backlog (rule 8 lists one).
+Read `server/src/modules/topic/` end to end and mirror it. Where the existing code does something these rules do not cover, the existing code is the source of truth. Where it **contradicts** a rule, the rule wins for new code and the existing file is backlog (rule 8 lists one; § Layer boundaries lists another).

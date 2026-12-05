@@ -1,86 +1,77 @@
 ---
 name: git-commit
-description: Commits staged changes with a conventional commit message that passes PrepAI's commitlint config
+description: Use before any git commit in PrepAI, and only when the user asked for one. Writes a Conventional Commits message with a registered scope that passes commitlint.config.js and the husky commit-msg and pre-commit hooks.
 ---
 
-# Git Commit Rules (PrepAI)
+# Git Commit (PrepAI)
 
-When committing staged changes, always follow the **Conventional Commits** specification. The repo has a `commitlint.config.js` and a `.husky/commit-msg` hook that **enforces** this — an invalid message fails the commit.
+Every commit follows **Conventional Commits**. `.husky/commit-msg` runs commitlint against `commitlint.config.js`, so an invalid message fails the commit.
 
-## Commit Message Format
+## Format
 
 ```
-<type>(<scope>): <short summary>
+<type>(<scope>): <summary>
 
 <body>
 ```
 
 ### Type (required)
 
-Use one of the conventional types:
+The `@commitlint/config-conventional` types:
 
-- `feat` — a new feature
-- `fix` — a bug fix
-- `docs` — documentation-only changes
-- `style` — formatting, missing semicolons, etc. (no logic change)
-- `refactor` — code restructuring without fixing a bug or adding a feature
-- `test` — adding or updating tests
-- `chore` — build process, dependency updates, tooling changes
-- `perf` — performance improvements
-- `ci` — CI/CD changes
+| Type       | For                                        |
+| ---------- | ------------------------------------------ |
+| `feat`     | a new feature                              |
+| `fix`      | a bug fix                                  |
+| `docs`     | documentation only                         |
+| `style`    | formatting only, no logic change           |
+| `refactor` | restructuring that neither fixes nor adds  |
+| `perf`     | a performance improvement                  |
+| `test`     | adding or updating tests                   |
+| `build`    | the build system or external build tooling |
+| `ci`       | CI configuration (`.github/workflows/`)    |
+| `chore`    | maintenance: dependency updates, tooling   |
+| `revert`   | reverting an earlier commit                |
 
-### Scope (optional, but enforced when present)
+### Scope (optional, but an off-list scope fails)
 
-`commitlint.config.js` sets `scope-enum` and `scope-case: lower-case`, and `.husky/commit-msg` runs commitlint — **an off-list scope fails the commit.** Use one of:
+`scope-enum` and `scope-case: lower-case` are enforced. Use one of:
 
 ```
 server   ui   e2e   root   deps   config   docs   skills   agents   arch
 ```
 
-**What each scope covers:**
+| Scope    | Covers                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server` | `server/src/**`, `server/prisma/**`, `server/package.json`, `server/vitest.config.ts`                                                        |
+| `ui`     | `ui/src/**`, `ui/package.json`, `ui/eslint.config.js`, `ui/vite.config.ts`, `ui/vitest.config.ts`, `ui/components.json`                      |
+| `e2e`    | Root Playwright tests: `e2e/`, `playwright.config.ts`                                                                                        |
+| `root`   | Top-level files: `package.json`, `tsconfig.json`, `.gitignore`, `.gitattributes`, `pnpm-lock.yaml`, `.github/`, README, CLAUDE.md, GEMINI.md |
+| `deps`   | Dependency bumps in any `package.json`, with no other code change                                                                            |
+| `config` | Tooling config: `eslint.config.js`, `prettier.config.js`, `commitlint.config.js`, `.husky/*`, `.nvmrc`, `.vscode/*`                          |
+| `docs`   | `docs/**`                                                                                                                                    |
+| `skills` | `.claude/skills/**`, `server/.claude/skills/**`, `ui/.claude/skills/**`                                                                      |
+| `agents` | `.claude/agents/**`                                                                                                                          |
+| `arch`   | Cross-cutting architecture work across `docs/architecture/**` and `docs/adr/**`                                                              |
 
-| Scope    | Covers                                                                                                                           |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `server` | `server/src/**`, `server/package.json`, `server/prisma/**`, `server/vitest.config.ts`                                            |
-| `ui`     | `ui/src/**`, `ui/package.json`, `ui/eslint.config.js` (legacy), `ui/vitest.config.ts`, `ui/vite.config.ts`, `ui/components.json` |
-| `e2e`    | Root-level Playwright tests (`tests/`, `playwright.config.ts`)                                                                   |
-| `root`   | Top-level files: `package.json`, `tsconfig.json`, `.gitignore`, `.gitattributes`, `pnpm-lock.yaml`, README, CLAUDE.md, GEMINI.md |
-| `deps`   | Dependency bumps in any `package.json` (without other code changes)                                                              |
-| `config` | Tooling config: `eslint.config.js`, `prettier.config.js`, `commitlint.config.js`, `.husky/*`, `.nvmrc`, `.vscode/*`              |
-| `docs`   | `docs/**` (architecture docs, ADRs)                                                                                              |
-| `skills` | `.claude/skills/**`, `ui/.claude/skills/**`, `server/.claude/skills/**`                                                          |
-| `agents` | `.claude/agents/**`                                                                                                              |
-| `arch`   | `docs/architecture/**` + `docs/adr/**` together (cross-cutting architecture work)                                                |
+Scopes that fail: `frontend`, `backend`, `api` (use `ui` / `server`); `eslint`, `commitlint`, `tooling`, `claude` (use `config`); `architecture` (use `arch`). If nothing fits, omit the scope (`docs: …`). Adding a scope to the enum is a deliberate config change, never a mid-commit fix.
 
-**Common mistakes to avoid:**
+### Summary (required)
 
-- `frontend` / `backend` / `api` — not in the enum, use `ui` / `server` instead
-- `claude` / `tooling` / `eslint` / `commitlint` for individual config files — use `config`
-- `architecture` (singular) — not in the enum, use `arch`
+- Imperative mood: "add", not "added" or "adds".
+- Lowercase first letter, no trailing period, the whole header at most 72 characters. commitlint enforces these three (`subject-case`, `subject-full-stop`, `header-max-length`); the imperative mood is on you.
 
-If your change genuinely doesn't fit any listed scope, omit the scope (`docs: …`) rather than inventing one. Adding a scope to the enum is a deliberate config change, not something to do mid-commit.
+### Body (required for multi-file or non-trivial changes)
 
-### Short Summary (required)
-
-- Use imperative mood ("add", not "added" or "adds")
-- Do not capitalize the first letter
-- No period at the end
-- Keep under 72 characters
-- `commitlint.config.js` enforces all four rules via `subject-case`, `subject-full-stop`, and `header-max-length`
-
-### Body (required when multiple files or non-trivial changes)
-
-- Separate from the summary with a blank line
-- Explain **what** changed and **why**, not how
-- Wrap lines at 72 characters
-- Reference related ADRs (`ADR-0008: Frontend N-Tier layer model`), skills (`server-architect-review`, `ui-architect-review`), or docs (`docs/architecture/frontend-refactor.md`) when relevant
+- A blank line after the summary; lines wrapped at 72 characters.
+- Explain **what** changed and **why**, not how.
+- Cite the ADR (`ADR-0009`), skill or doc (`docs/architecture/frontend-refactor.md`) the change follows, when relevant.
 
 ## Process
 
-1. Run `git diff --staged` to review all staged changes before writing the message
-2. Determine the appropriate type and scope from the diff (use the table above)
-3. Write the commit message following the format above
-4. Commit. For a subject-only message, `git commit -m "<message>"` is fine. For anything with a body, pipe a heredoc instead — a body containing backticks, quotes, `$`, or `!` gets mangled by shell interpolation inside `-m`:
+1. Read `git diff --staged`.
+2. Pick the type and scope from the tables.
+3. Commit. A subject-only message may use `git commit -m "<message>"`. A message with a body goes through a quoted heredoc, because backticks, quotes, `$` and `!` are mangled inside `-m`:
 
    ```bash
    git commit -F- <<'EOF'
@@ -91,47 +82,38 @@ If your change genuinely doesn't fit any listed scope, omit the scope (`docs: �
    EOF
    ```
 
-   The quotes around `'EOF'` are what disable interpolation — do not omit them.
+   The quotes around `'EOF'` disable interpolation; keep them.
 
-5. If commitlint rejects the message, fix the message; do **not** pass `--no-verify`.
-6. The `pre-commit` hook (`.husky/pre-commit`) also runs `lint-staged` on staged files. If ESLint or Prettier reformats your files, the commit will fail. Run `pnpm lint:fix` and `pnpm format` to pre-empt this.
+4. The hooks run:
+   - **`pre-commit`** runs `lint-staged` (`eslint --fix` and `prettier --write` on staged files, re-staging their fixes) and then `node scripts/check-agent-docs.js`. It fails on an ESLint error that `--fix` cannot resolve, or on an instruction-file inconsistency.
+   - **`commit-msg`** runs commitlint.
+
+   If a hook fails, fix the code or the message and commit again. **Never `--no-verify`**; if a hook fails for the wrong reason, fix the hook.
 
 ## Examples
-
-Single-line (small change):
 
 ```
 fix(server): handle expired refresh token gracefully
 ```
 
-Multi-line (larger change):
-
 ```
 feat(server): add pagination to /users endpoint
 
 Return results in pages of 25 by default. Accepts `page` and
-`per_page` query parameters. Includes `X-Total-Count` header
-in the response for client-side page calculation.
+`per_page` query parameters. Includes an `X-Total-Count` header
+for client-side page calculation.
 ```
 
-Layer-boundary violation fix (cross-references ADR):
-
 ```
-fix(ui): enforce 7-layer import boundaries in eslint config
+fix(ui): enforce layer import boundaries in eslint config
 
-Adds no-restricted-imports rules per ADR-0008. Components/
-no longer imports from data/ or logic/. utils/ and core/
-cannot import from any other layer. Catches the cheap
-violations at lint time; the rest still goes through
-the stack architect-review skills.
-
-Per docs/architecture/frontend-refactor.md §1.
+Add no-restricted-imports rules per ADR-0009 so components/ no
+longer imports from data/ or logic/, and utils/ and core/ import
+from no higher layer. Lint now catches the cheap violations; the
+rest still goes through ui-architect-review.
 ```
 
 ## Pitfalls
 
-- **Don't use `git commit --no-verify`** to skip the hooks. The hooks catch real issues (lint violations, non-conventional messages). If a hook is failing for the wrong reason, fix the hook, don't bypass it.
-- **Don't put the scope in the type slot.** `chore(config): …` is correct; `config: …` or `config(eslint): …` will fail because `config` is a scope, not a type. Types must be standard (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf`, `ci`, `build`, `style`).
-- **Don't use periods in the summary.** `feat(ui): add login.` is rejected; `feat(ui): add login` passes.
-- **Don't capitalize the first letter of the summary.** `feat(ui): Add login` is rejected; `feat(ui): add login` passes.
-- **Don't use past tense in the summary.** `feat(ui): added login` reads as documentation; `feat(ui): add login` reads as a command.
+- **A scope is not a type.** `chore(config): …` passes; `config: …` and `config(eslint): …` fail.
+- `feat(ui): add login.` (period), `feat(ui): Add login` (capital) and `feat(ui): added login` (past tense) are all wrong; `feat(ui): add login` is right.

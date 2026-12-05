@@ -5,7 +5,7 @@ description: Use when upgrading, bumping, adding or removing an npm dependency i
 
 # Upgrade Packages (ui)
 
-`ui/` has its own `package.json` and its own `pnpm-lock.yaml`. It currently has **no tracked `pnpm-workspace.yaml`**, so pnpm 11's build-script policy is undecided there (see below). An upgrade here never touches the lockfile of `server/` or the root. This skill exists because a bare `pnpm up`, or an agent "helpfully" bumping a version while fixing something else, is the easiest way to break a screen nobody was looking at. The backend has `server-upgrade-packages`; the root tooling packages (`eslint`, `prettier`, `husky`, `commitlint`, `@playwright/test`) follow the same process from the repo root.
+`ui/` has its own `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml` (the `allowBuilds` policy). There is no root workspace, so an upgrade here never touches the lockfile of `server/` or the root. A bare `pnpm up`, or a version bumped "helpfully" while fixing something else, is the easiest way to break a screen nobody was looking at. The backend has `server-upgrade-packages`; the root tooling packages (`eslint`, `prettier`, `husky`, `commitlint`, `@playwright/test`) follow the same process from the repo root.
 
 ## When to use
 
@@ -19,8 +19,7 @@ description: Use when upgrading, bumping, adding or removing an npm dependency i
 2. Branch off `main`: `chore/upgrade-ui-deps-YYYY-MM-DD`.
 3. Record a baseline **before any change**: run `ui-verify-implementation` Tier 1. A failure present on `main` is not blamed on the upgrade.
 4. List candidates with `pnpm outdated` in `ui/`. For a security-driven upgrade, run `pnpm audit` first.
-5. If pnpm stops with `ERR_PNPM_IGNORED_BUILDS` (it names `@clerk/shared`), **stop and tell the user.** It wants an `allowBuilds` decision; never set an entry to `true` yourself, and do not commit the placeholder `ui/pnpm-workspace.yaml` pnpm may create.
-6. Never use `git stash`.
+5. Never use `git stash`.
 
 ## 2. Analyse before touching anything
 
@@ -45,10 +44,11 @@ For each candidate, before editing `package.json`:
 
 ### Special rules
 
-- **Clerk.** `@clerk/clerk-react` must stay compatible with the server's Clerk SDK (`@clerk/clerk-sdk-node`). A major bump here needs the sign-in, sign-up and token flow re-checked (`frontend-data-fetching` § Auth) and the pairing raised with the user.
+- **Clerk.** `@clerk/clerk-react` must stay compatible with the server's Clerk SDK (`@clerk/clerk-sdk-node`). A major bump here needs the sign-in, sign-up and token flow re-checked (`service/auth/`; `frontend-data-fetching` § The moving parts) and the pairing raised with the user.
 - **`zod` and `vitest`** are also declared in `server/`. Keep one major across both packages unless the user approves a split; the two lockfiles do not enforce it.
-- **`ky`** powers `useApiClient`. A bump needs the token hook (`beforeRequest`) and `throwHttpErrors` behaviour re-checked.
-- **`@types/node`** stays on the major of the Node version the project runs on.
+- **`ky`** powers `createApiClient()` in `service/api/`. A bump needs the token hook (`beforeRequest`), the error hook (`beforeError`), `throwHttpErrors` and `getHttpStatus` re-checked.
+- **`@types/node`** stays on the major of the Node version the project runs on (`.nvmrc`).
+- **`allowBuilds`.** If pnpm stops on `ERR_PNPM_IGNORED_BUILDS`, stop and tell the user. Never set an entry to `true` yourself; `ui/pnpm-workspace.yaml` records each decision and why.
 - **Bundle size.** A new runtime dependency ships to every visitor; justify it, and prefer what is already in the tree.
 
 ## 3. Report and approve
@@ -65,7 +65,7 @@ Nothing is installed before this step completes.
 1. `pnpm add <pkg>@<version>` (`-D` for dev dependencies) in `ui/`, then `pnpm install`. Use an **exact version** with no `^` or `~` if the surrounding `package.json` entries are exact; match the file.
 2. Apply any approved code migration, loading `react-developer` first.
 3. After each group, run `ui-verify-implementation` Tier 1, and load the app (`pnpm dev`) to check the screens the package touches. A passing build does not prove the UI works.
-4. Commit the group with `git-commit` (`chore(ui): …`; there is no `deps` scope). The hooks run; never `--no-verify`.
+4. Commit the group with `git-commit`: `chore(deps): …` for a bump alone, `chore(ui): …` when it carries a code migration. The hooks run; never `--no-verify`.
 
 ## 5. Fix loop
 

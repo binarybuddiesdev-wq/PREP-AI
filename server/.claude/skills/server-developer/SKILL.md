@@ -93,15 +93,15 @@ Rules:
 
 ## Security authoring notes
 
-Authoring-time awareness, not a review checklist (that is `server-architect-review`) and not a SAST tool. They map to open items in `docs/architecture/TODO.md`: #5 Piston isolation, #6 data isolation, #7 idempotency, #13 threat model.
+Authoring-time awareness, not a review checklist (that is `server-architect-review`) and not a SAST tool. The threat model is `docs/architecture/threat-model.md`; the related open work is `docs/architecture/TODO.md` #5 (Piston isolation), #6 (data isolation) and #7 (idempotency).
 
-- **Piston runs arbitrary user code.** Any path that runs, evaluates or shells out to user input goes through the sandboxed Piston flow (`--network=none`, resource limits; `docs/PISTON_WSL_SETUP_GUIDE.md`), never a new `exec`, `eval` or `child_process`. If a feature seems to need execution outside Piston, stop and ask.
+- **Piston runs arbitrary user code.** Any path that runs, evaluates or shells out to user input goes through the queued Piston flow (job networking disabled, resource limits; `docs/runbooks/piston.md`), never a new `exec`, `eval` or `child_process`. If a feature seems to need execution outside Piston, stop and ask.
 - **LLM prompt injection.** User text that reaches a prompt is attacker-controlled: delimit it, bound it, treat the output as untrusted until the schema validates it (`mastra-ai` rule 8).
-- **Webhook signatures are non-negotiable.** `modules/user/webhook.controller.ts` verifies Clerk's Svix signature; any new webhook verifies its provider's the same way.
-- **IDOR.** Every user-scoped query filters by the authenticated user's id in the `where` (`prisma-database` rule 2), and another user's record is a 404 (`api-design` § contract).
-- **Secrets stay server-side.** `NVIDIA_API_KEY`, `CLERK_SECRET_KEY` and future payment keys never reach a response or a log at `info`.
-- **Irreversible endpoints** (charge, delete, quota-consuming) should tolerate a replay. The `Idempotency-Key` design is `docs/architecture/TODO.md` #7 and is not implemented; state the gap in your report.
-- **Bound everything a client can grow** (strings, arrays, `limit`) with a named constant; the global `ValidationPipe` rejects undeclared fields.
+- **Webhook signatures are non-negotiable.** `modules/user/webhook.controller.ts` verifies Clerk's Svix signature; any new webhook verifies its provider's signature the same way.
+- **IDOR.** Every user-scoped query filters by the authenticated user's id in the `where` (`prisma-database` rule 2; policy in `docs/architecture/data-isolation.md`), and another user's record is a 404 (`api-design` § contract).
+- **Secrets stay server-side.** `NVIDIA_API_KEY`, `CLERK_SECRET_KEY`, the Razorpay keys and every other credential never reach a response or a log at `info`.
+- **Replay-unsafe endpoints** (charge, quota-consuming, anything with a repeatable external side effect) take a bounded `Idempotency-Key` through the shared helpers in `server/src/common/idempotency/`, scoped to the actor and operation. A new route of this kind that is not covered states the gap in your report.
+- **Bound everything a client can grow** (strings, arrays, `limit`) with a named constant; the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) rejects undeclared fields.
 
 ## Naming
 
@@ -130,7 +130,6 @@ Four failure modes a denylist cannot catch:
 - Every new function, service method, guard and route gets specs in **Arrange → Act → Assert** shape, named by the expectation (`"should throw ConflictException when the topic already exists"`).
 - Cover the happy path, the edges (empty, null, boundaries) and every `throw`.
 - Specs are isolated: mocks are recreated in `beforeEach`.
-- Non-trivial rules live in functions callable without Nest, with dependencies injected.
 - **Say what a mocked spec cannot prove** (constraints, indexes, per-user scoping at the database): `testing` § What unit tests cannot prove.
 
 ## Code quality
@@ -139,7 +138,7 @@ Four failure modes a denylist cannot catch:
 - **More than three parameters** → one named input type, destructured at the top. Exempt: NestJS DI constructors (resolved positionally). A controller or service method usually satisfies this because its DTO is the input.
 - **A closed set of domain string values is a union type or a Prisma enum**, not a bare `string` (`category: 'practice' | 'coding'`, any `@IsIn([...])` field).
 - No magic numbers or strings: named constants; messages in `api.constants.ts`.
-- Handle errors explicitly; prefer `const`; do not mutate arguments.
+- Prefer `const`; do not mutate arguments.
 
 ## Formatting and file layout
 

@@ -50,6 +50,7 @@ Search for the concept and its synonyms first (`grep -rn "formatDate\|dateFormat
 - **Separation of concerns.** A component renders; a hook owns stateful logic and data access; a pure function owns a calculation. No business logic or data access inline in a component that a hook or function could own.
 - **One reason to change** per component, hook and function. A component with more than about three unrelated concerns (state, effects, data reads, handlers) is a defect: split it before review has to.
 - **Server state is TanStack Query; shared client state is Redux Toolkit; component-local state is `useState`.** Do not duplicate server data into Redux.
+- **Respect the layers** (ADR-0009, `docs/architecture/frontend-refactor.md`): a lower layer never imports a higher one; ESLint enforces the import rules.
 - **An interface with one implementer and no substitution need** is a finding; so is an abstraction nothing else uses.
 
 ## Failure handling
@@ -69,7 +70,7 @@ Rules:
 - **Boundary calls** are the calls that leave the browser: every `useApiClient()` request, Clerk, and storage.
 - **Surface a failure once, where the user can see it.** Nothing monitors errors for you, so an error swallowed in a `catch` is lost. Never `catch` and do nothing; never `console.error` alone for a failure the user waited on.
 - **Always clear loading state on the failure path** (`finally`, or the query's `isPending`), so a failed request does not leave a spinner or a half-built screen.
-- **Check the status, not the message text.** Branch on `error.response.status`; message wording is for display.
+- **Check the status, not the message text.** Branch on `getHttpStatus(error)` (`@/service/api`); message wording is for display.
 - **Keep the cause** when wrapping: `new Error(message, { cause })`.
 
 ## Security authoring notes
@@ -106,7 +107,7 @@ Four failure modes a denylist cannot catch:
 - Every new component, hook and pure function gets a test, in **Arrange → Act → Assert** shape, named by the behaviour a user sees (`"shows an error message when the email is empty"`).
 - Test behaviour through the DOM and accessible roles, not internal state.
 - Tests are isolated and mock the network and Clerk, not your own modules.
-- The mechanics are in `frontend-testing`. UI tests are colocated beside source files; add or update tests for changed behavior.
+- Tests sit beside the code they cover; the mechanics are in `frontend-testing`.
 
 ## Code quality
 
@@ -119,5 +120,5 @@ Four failure modes a denylist cannot catch:
 ## Formatting and file layout
 
 - Prettier and ESLint are the authority (`pnpm lint` in `ui/`; `pnpm format:check` from the repo root). Use `prettier --write <files>` while iterating; the gate only checks.
-- No unused imports or dead code. Imports in three blocks: third-party, `@/…`, relative, separated by blank lines. `import type { … }` for types.
-- A file holds what its name promises. One exported component per file, named export.
+- No unused imports or dead code. Import order and `import type` follow `react-developer` rule 9.
+- A file holds what its name promises: one exported component per file, as a named export.

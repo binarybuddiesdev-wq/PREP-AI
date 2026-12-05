@@ -5,7 +5,7 @@ description: Use when upgrading, bumping, adding or removing an npm dependency i
 
 # Upgrade Packages (server)
 
-`server/` has its own `package.json`, its own `pnpm-lock.yaml` and its own `pnpm-workspace.yaml` (the `allowBuilds` policy). There is no root workspace. An upgrade here never touches the lockfile of `ui/` or the root. This skill exists because a bare `pnpm up`, or an agent "helpfully" bumping a version while fixing something else, is the easiest way to break a module nobody was looking at. The frontend has `ui-upgrade-packages`; the root tooling packages (`eslint`, `prettier`, `husky`, `commitlint`, `@playwright/test`) follow the same process from the repo root.
+`server/` has its own `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml` (the `allowBuilds` policy and `overrides`). There is no root workspace, so an upgrade here never touches the lockfile of `ui/` or the root. A bare `pnpm up`, or a version bumped "helpfully" while fixing something else, is the easiest way to break a module nobody was looking at. The frontend has `ui-upgrade-packages`; the root tooling packages (`eslint`, `prettier`, `husky`, `commitlint`, `@playwright/test`) follow the same process from the repo root.
 
 ## When to use
 
@@ -33,15 +33,15 @@ For each candidate, before editing `package.json`:
 
 ### Ecosystem groups move together, never partially
 
-| Group          | Packages                                                                                                                                                                                                 |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| NestJS         | `@nestjs/common`, `core`, `platform-fastify`, `config`, `swagger`, `cache-manager`, `schedule`, `event-emitter`, `testing`, `cli`, `schematics`; check peers `rxjs`, `reflect-metadata`, `nestjs-pino`   |
-| Fastify        | `fastify` and every `@fastify/*` (`cors`, `helmet`, `multipart`, `rate-limit`, `static`). Plugins assert the Fastify version only at **registration**, so a mismatch is a boot-time crash the specs miss |
-| Prisma         | `prisma` (dev) and `@prisma/client`, and **both** schemas must still generate: `pnpm prisma:generate`                                                                                                    |
-| Mastra / AI    | `@mastra/core` and `@ai-sdk/openai`. Read `mastra-ai` first: a router or structured-output change needs its rules re-verified, not just a type-check                                                     |
-| Test and build | `vitest` and `@vitest/coverage-v8`; `@swc/core`, `@swc-node/register`, `unplugin-swc`; `typescript`; `tsc-alias`; `tsx`                                                                                  |
-| Logging        | `pino`, `pino-pretty`, `nestjs-pino`                                                                                                                                                                     |
-| Validation     | `class-validator`, `class-transformer`. Check changed defaults do not weaken the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`)                                                           |
+| Group          | Packages                                                                                                                                                                                                                                                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NestJS         | `@nestjs/common`, `core`, `platform-fastify`, `config`, `swagger`, `schedule`, `event-emitter`, `testing`, `cli`, `schematics`; check peers `rxjs`, `reflect-metadata`, `nestjs-pino`                                                                                                                                                                         |
+| Fastify        | `fastify` and every `@fastify/*` (`cors`, `helmet`, `multipart`, `rate-limit`, `static`). Plugins assert the Fastify version only at **registration**, so a mismatch is a boot-time crash the specs miss. `fastify` is also pinned by `overrides` in `server/package.json`, `server/pnpm-workspace.yaml` and the root `package.json`; move all three together |
+| Prisma         | `prisma` (dev) and `@prisma/client`, and **both** schemas must still generate: `pnpm prisma:generate`                                                                                                                                                                                                                                                         |
+| Mastra / AI    | `@mastra/core` and `@ai-sdk/openai`. Read `mastra-ai` first: a router or structured-output change needs its rules re-verified, not just a type-check                                                                                                                                                                                                          |
+| Test and build | `vitest` and `@vitest/coverage-v8`; `@swc/core`, `@swc-node/register`, `unplugin-swc`; `typescript`; `tsc-alias`; `tsx`                                                                                                                                                                                                                                       |
+| Logging        | `pino`, `pino-pretty`, `nestjs-pino`                                                                                                                                                                                                                                                                                                                          |
+| Validation     | `class-validator`, `class-transformer`. Check changed defaults do not weaken the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`)                                                                                                                                                                                                                |
 
 ### Special rules
 
@@ -49,8 +49,8 @@ For each candidate, before editing `package.json`:
 - **`zod` and `vitest`** are also declared in `ui/`. Keep one major across both packages unless the user approves a split; the two lockfiles do not enforce it.
 - **`svix`** verifies the Clerk webhook. A bump needs the webhook controller re-checked.
 - **Security-sensitive:** `@fastify/helmet`, `@fastify/rate-limit`, `@fastify/cors`, `class-validator`, `svix`, `@clerk/clerk-sdk-node`. Cite the advisory a bump fixes.
-- **`@types/node`** stays on the major of the Node version the server runs on.
-- **Installed but not used yet** (`razorpay`, `resend`, `cloudinary`): upgrading them proves nothing; do not spend an approval on them.
+- **Provider SDKs** (`razorpay` in `modules/payments`, `cloudinary` in `modules/pdf`, `resend` in `modules/notifications`): the specs mock them, so a green suite proves nothing about the SDK. Read the changelog for request, signature and error-shape changes and re-check the consuming module.
+- **`@types/node`** stays on the major of the Node version the server runs on (`.nvmrc`).
 - **`allowBuilds`.** If pnpm stops on `ERR_PNPM_IGNORED_BUILDS`, stop and tell the user. Never set an entry to `true` yourself.
 
 ## 3. Report and approve
@@ -68,7 +68,7 @@ Nothing is installed before this step completes.
 2. Apply any approved code migration, loading `nestjs-developer` first.
 3. After a Prisma move: `pnpm prisma:generate`.
 4. After each group, run `server-verify-implementation` Tier 1, so a failure points to one group.
-5. Commit the group with `git-commit` (scope `server`, or `deps` is **not** a scope; use `chore(server): …`). The hooks run; never `--no-verify`.
+5. Commit the group with `git-commit`: `chore(deps): …` for a bump alone, `chore(server): …` when it carries a code migration. The hooks run; never `--no-verify`.
 
 ## 5. Fix loop
 

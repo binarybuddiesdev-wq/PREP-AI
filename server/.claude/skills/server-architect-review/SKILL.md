@@ -5,7 +5,7 @@ description: Reviews a PrepAI change under server/ against the backend conventio
 
 # Architect Review (server)
 
-A read-only review of a change under `server/` against `nestjs-developer`, `api-design`, `prisma-database`, `db-schema-change`, `mastra-ai` and `server-developer`. The frontend has its own `ui-architect-review`; a change touching both packages runs both and presents the two reports together.
+A read-only review of a change under `server/` against `server-developer`, `nestjs-developer`, `api-design`, `prisma-database`, `db-schema-change` and `mastra-ai`. The frontend has its own `ui-architect-review`; a change touching both packages runs both and presents the two reports together.
 
 **This skill is read-only.** It reviews and reports. It never edits a repo file, never fixes what it finds and never runs the fix-and-re-review loop, so it is safe to run on any branch at any time, including someone else's.
 
@@ -17,7 +17,7 @@ A read-only review of a change under `server/` against `nestjs-developer`, `api-
 
 ## Review scope
 
-Default: **the current branch versus `main`** (PrepAI has no `dev` branch; `git branch -a` shows only `main`).
+Default: **the current branch versus `main`** (PrepAI has no `dev` branch).
 
 ```bash
 git diff --name-only main...HEAD -- server
@@ -25,10 +25,10 @@ git diff --stat main...HEAD -- server
 git log --oneline main..HEAD
 ```
 
-The three-dot `main...HEAD` diffs against the merge base, so the review sees what the branch _adds_. Two dots only for `git log`.
+The three-dot `main...HEAD` diffs against the merge base, so the review sees what the branch _adds_; two dots only for `git log`.
 
-- **Already on `main`, or zero commits ahead** — review uncommitted work: `git diff HEAD -- server` plus `git status --porcelain`. Say which fallback you took.
-- **An argument overrides the default** — a path (`server/src/modules/topic`), a ref, a range, or `--staged`. State the resolved scope first.
+- **On `main`, or zero commits ahead:** review uncommitted work with `git diff HEAD -- server` plus `git status --porcelain`, and say you took this fallback.
+- **An argument overrides the default:** a path (`server/src/modules/topic`), a ref, a range, or `--staged`. State the resolved scope first.
 
 ## Process
 
@@ -38,11 +38,11 @@ Run the commands above and keep the raw output. Note anything outside `server/` 
 
 ### 2. Run the Mechanical Gate
 
-Invoke `server-verify-implementation`. Tier 1 always; Tier 2 by its table. Every later step reads this output rather than re-running the suite.
+Invoke `server-verify-implementation`: Tier 1 always, Tier 2 by its table. Every later step reads this output instead of re-running the suite.
 
 ### 3. Run the mandatory walk (always)
 
-Cheap, objective, answerable from the diff alone, so it runs even on a one-line change. **You run it yourself; never a subagent.** Emit a visible `Check | Result | Note` block, one row per item, before any finding:
+Cheap, objective and answerable from the diff alone, so it runs even on a one-line change. **You run it yourself, never a subagent.** Emit a visible `Check | Result | Note` block, one row per item, before any finding:
 
 | Check                                                                                                                | Result                               |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
@@ -54,17 +54,17 @@ Cheap, objective, answerable from the diff alone, so it runs even on a one-line 
 | Config — does the diff add a `process.env` read outside the accepted locations (`nestjs-developer` rule 8)?          | ✅ / ❌ / ➖                         |
 | Failures reported, not swallowed — does a new or changed `catch` do nothing, or only log and carry on?               | ✅ / ❌ / ➖ (no catch touched)      |
 
-`✅` checked, nothing found. `❌` a finding; it also goes in the ranked list with its full entry. `➖` does not apply, with the reason. Never silently omit a row.
+`✅` checked, nothing found. `❌` a finding, which also goes in the ranked list with its full entry. `➖` does not apply, with the reason. Never silently omit a row.
 
 ### 4. Classify the change
 
 **File count is not a risk signal; design novelty is.**
 
-- **Trivial** — single file, no new or changed route, DTO field, status code, message, response shape, model, index or exported type; no new pattern. Renames, typo fixes, a single-conditional fix, a config value.
-- **Mechanical sweep** — the same known-correct edit repeated, introducing no new interface, pattern or behaviour. The test: _is correctness decided by mechanical ground truth?_ If "lint is silent, it builds, specs pass" fully establishes it, there is nothing to judge.
-- **Non-trivial** — adds or changes an endpoint, DTO, status code, user-facing message or response shape; a Prisma model, field or index; a guard, interceptor or pipe; a Mastra agent or prompt; user scoping, auth or role rules; error handling or a public contract; introduces a pattern new to the layer; any new feature work.
+- **Trivial:** single file; no new or changed route, DTO field, status code, message, response shape, model, index or exported type; no new pattern. Renames, typo fixes, a single-conditional fix, a config value.
+- **Mechanical sweep:** the same known-correct edit repeated, introducing no new interface, pattern or behaviour. The test: _is correctness decided by mechanical ground truth?_ If "lint is silent, it builds, specs pass" fully establishes it, there is nothing to judge.
+- **Non-trivial:** adds or changes an endpoint, DTO, status code, user-facing message or response shape; a Prisma model, field or index; a guard, interceptor or pipe; a Mastra agent or prompt; user scoping, auth or role rules; error handling or a public contract; introduces a pattern new to the layer; any new feature work.
 
-A trivial change or sweep still gets the mandatory walk and the default correctness pass; only the judgment gates are skipped. Say so, report the gate and walk results, and stop. Offer a forced pass; do not manufacture one. A sweep that turns up a real defect: split that fix out and treat it as non-trivial.
+A trivial change or sweep still gets the mandatory walk and the default correctness pass; only the judgment gates are skipped. Say so, report the gate and walk results, and offer a forced judgment pass rather than manufacturing one. A sweep that turns up a real defect: split that fix out and treat it as non-trivial.
 
 ### 5. Dispatch the judgment gates (non-trivial only)
 
@@ -72,7 +72,7 @@ Dispatch `backend-architect` with the checklist in [`references/checklist.md`](r
 
 ### 6. Dispatch the default correctness pass (always)
 
-Separately from step 5, dispatch one `general-purpose` subagent for **general correctness and simplification**: bugs, edge cases and needless complexity that need no architectural judgement. It runs on every review, trivial or not, and is neither conditional on the other gates finding nothing nor a substitute for them. Give it the same context, name `backend-architect`'s and `backend-qa-engineer`'s territory as already covered so it does not restate their findings, and tell it never to dispatch further subagents.
+In the same message as step 5, dispatch one `general-purpose` subagent for **general correctness and simplification**: bugs, edge cases and needless complexity that need no architectural judgement. It runs on every review, trivial or not; it neither depends on nor substitutes for the other gates. Give it the same context, name `backend-architect`'s and `backend-qa-engineer`'s territory as already covered so it does not restate their findings, and tell it never to dispatch further subagents.
 
 ### 7. Merge the report
 
@@ -82,17 +82,16 @@ Merge every gate's findings and the walk block into one report in the format of 
 
 - **Read-only, always.** Findings route to a named owner; the user decides what to fix and when.
 - **Never run the fix-and-re-review loop from here.**
-- **Evidence, not assertions.** Paste real gate output. Never call a gate green without it.
-- **Flag only what the diff adds.** The backlog each skill lists (`process.env` in `providers.ts`, the 403 in `theory.service.ts`, `NotFoundException('Database not available')`) is not a finding on a change that did not add it.
+- **Evidence, not assertions.** Paste real gate output; never call a gate green without it.
+- **Flag only what the diff adds.** The backlog the skills name (`process.env` in `mastra/providers.ts`, `modules/metrics` imports from `common/`, `config/` and `prisma/`) is not a finding on a change that did not add to it.
 - **Dispatch prompts are self-contained.** Assume the subagent knows nothing of this conversation; carry the review-only line verbatim.
-- **State the fallback you took.**
 - **All subagents go in one message.**
 - **The default correctness pass is never skipped.**
-- **Show your exemptions** in the report instead of silently omitting a finding.
+- **State the fallback you took, and show your exemptions** in the report instead of silently omitting a finding.
 
 ## References
 
-- [`references/checklist.md`](references/checklist.md) — what to flag
-- [`references/dispatch-prompt.md`](references/dispatch-prompt.md) — the dispatch contract
-- [`references/report-format.md`](references/report-format.md) — the report and file-shape section
-- Sibling skills: `nestjs-developer`, `api-design`, `prisma-database`, `db-schema-change`, `mastra-ai`, `server-developer`, `server-verify-implementation`
+- [`references/checklist.md`](references/checklist.md): what to flag
+- [`references/dispatch-prompt.md`](references/dispatch-prompt.md): the dispatch contract
+- [`references/report-format.md`](references/report-format.md): the report and file-shape section
+- Sibling skills: `server-developer`, `nestjs-developer`, `api-design`, `prisma-database`, `db-schema-change`, `mastra-ai`, `server-verify-implementation`

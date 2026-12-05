@@ -10,7 +10,7 @@ The conventions for `ui/src`: file layout, naming, component and hook style, sty
 | Work                                                                          | Skill                    |
 | ----------------------------------------------------------------------------- | ------------------------ |
 | Fetching or mutating server data, query keys, the API client, the Clerk token | `frontend-data-fetching` |
-| Writing or changing a `*.test.tsx`                                            | `frontend-testing`       |
+| Writing or changing a `*.test.tsx` / `*.test.ts`                              | `frontend-testing`       |
 
 Not for `server/`: that is `nestjs-developer`.
 
@@ -18,17 +18,17 @@ Not for `server/`: that is `nestjs-developer`.
 
 - Creating a component, page, hook or shared module
 - Reviewing or refactoring any `.tsx`, `.ts` or `.css` file in `ui/`
-- Designing the folder for a new feature
+- Choosing the layer and folder for new code (ADR-0009; each layer folder has its own short `CLAUDE.md`)
 - Wiring a route, a Redux slice, or Clerk gating
 
 ## Non-negotiable rules
 
-These govern **new and substantially modified code** (see § Existing code and known backlog). One line each; the full rule with correct and wrong examples is in [`references/rules.md`](references/rules.md).
+These govern **new and substantially modified code** (see § Existing code). One line each; the full rule with correct and wrong examples is in [`references/rules.md`](references/rules.md).
 
 1. **Interfaces live in a sibling `*.types.ts`**, never inline in a `.tsx`. They are `I`-prefixed and named for what they serve: `IHelloProps`, `IUseUserReturn`. The server uses the same `I` prefix.
 2. **A feature folder has an `index.ts` barrel**, and consumers import from the folder (`@/components/hello`), never from a file inside it. Exempt: `components/ui/` (shadcn), `assets/`, `test/`.
 3. **Tailwind first.** Compose classes with `cn()`. A per-folder `styles.css` (`@apply`) only for custom classes utilities express badly. No inline `style={{}}` (except a genuinely computed value) and no CSS-in-JS.
-4. **Shared helpers go in `ui/src/utils/`, one concern per file.** `@/utils` is the file `utils/cn.ts` (shadcn's `cn()`); never create a `utils/` folder beside it.
+4. **Shared pure helpers go in `ui/src/utils/`, one concern per file** (`utils/formatDate.ts`), exported through the `@/utils` barrel. Never create a folder named like a file beside it (`utils/format/` next to `utils/format.ts`).
 5. **Memoize on evidence.** A `memo()` pays off only if the wrap is correct (arrow form with `displayName`) **and** callers pass reference-stable props. Check both together.
 6. **One component per file, as a named export.** The file is `PascalCase.tsx` and matches the component name. No default exports.
 7. **Arrow functions only** for components, hooks and helpers.
@@ -39,13 +39,11 @@ These govern **new and substantially modified code** (see § Existing code and k
 
 ## Existing code
 
-The earlier backlog of default-exported pages, direct `fetch` calls in `SettingsPage`, an empty Redux store, and missing colocated tests has been resolved. Pages use named exports, server data uses the service and logic layers, the Redux store holds client-owned slices, and tests live beside their code. Do not rely on that historical backlog as an exemption for current code. Keep any newly confirmed exception documented here with evidence.
-
-- **Generated or vendored code** (`components/ui/*`, Vite scaffolding) is exempt.
+There is no standing frontend backlog: the old default-exported pages, direct `fetch` in `SettingsPage`, empty Redux store and missing tests were all resolved, so none of them exempts current code. Document any newly confirmed exception here, with evidence. **Generated or vendored code** (`components/ui/*`, Vite scaffolding) is exempt.
 
 ## Component size and accessibility
 
-- A component with more than about three unrelated concerns (state, effects, data reads, handlers) is a defect; split it before review has to. Judge by responsibilities, not line count alone; a file over roughly 250 lines you substantially changed is worth a second look.
+- Split a component with more than about three unrelated concerns (`ui-developer` § Design principles). Judge by responsibilities, not line count alone; a file over roughly 250 lines you substantially changed is worth a second look.
 - Never define a component inside another component (it remounts every render).
 - Semantic elements over `div`/`span`; every interactive element keyboard-reachable; every input labelled; every image has `alt` (`alt=""` if decorative); contrast at least 4.5:1; manage focus in dialogs. The full list is in [`references/checklist.md`](references/checklist.md).
 
@@ -68,10 +66,10 @@ The earlier backlog of default-exported pages, direct `fetch` calls in `Settings
 | `function Hello()` on a new component                                      | `const Hello = (props: IHelloProps) => {…}`                          |
 | `({ name, age }: IHelloProps)` in the signature                            | `(props)` then `const { name, age } = props`                         |
 | `memo()` on a component whose caller passes a fresh object or inline arrow | Stabilise the props with `useCallback`/`useMemo`, or drop the `memo` |
-| A `utils/` folder next to `utils/cn.ts`                                    | Put the helper in `utils/<concern>.ts`                               |
+| A helper folder (`utils/format/`) beside a helper file                     | Put the helper in `utils/<concern>.ts`                               |
 | `fetch(...)` in a page or component                                        | `useApiClient()` (see `frontend-data-fetching`)                      |
 | An empty `styles.css` created to satisfy a rule                            | Delete it; Tailwind is enough                                        |
 
 ## When in doubt
 
-Mirror the structure in [`references/structure-and-example.md`](references/structure-and-example.md), while following the current layer responsibilities in `docs/architecture/frontend-refactor.md`. Where existing code does something the rules do not cover, it is the source of truth; where it contradicts a rule, the rule wins for new code and confirmed legacy violations should be fixed when in scope.
+Mirror the structure in [`references/structure-and-example.md`](references/structure-and-example.md) and the layer responsibilities in `docs/architecture/frontend-refactor.md`. Where existing code does something the rules do not cover, it is the source of truth; where it contradicts a rule, the rule wins for new code, and a confirmed violation is fixed when it is in scope.
