@@ -18,6 +18,7 @@ import {
   CANNOT_DELETE_TOPIC_WITH_QUESTIONS,
   TOPIC_DELETED_LOG,
 } from '@/common/index.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
 
 const TOPIC_CACHE_PREFIX = 'prepai:cache:topics:v1';
 const TOPIC_CACHE_TTL_SECONDS = 60;
@@ -60,7 +61,7 @@ export class TopicService {
           data: { name, slug, category, icon: icon ?? null },
         });
       } catch (error) {
-        if (isUniqueConstraintError(error)) throw new ConflictException(TOPIC_ALREADY_EXISTS);
+        if (isUniqueViolation(error)) throw new ConflictException(TOPIC_ALREADY_EXISTS);
         throw error;
       }
     };
@@ -250,8 +251,4 @@ export class TopicService {
   private topicDetailCacheKey(slug: string): string {
     return `${TOPIC_CACHE_PREFIX}:slug:${slug}`;
   }
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }

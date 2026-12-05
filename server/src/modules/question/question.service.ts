@@ -22,6 +22,7 @@ import {
   QUESTION_DELETED_LOG,
   QUESTION_NOT_FOUND,
 } from '@/common/index.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
 
 type TCreateIdempotency = { actorId: string; key: string };
 
@@ -80,7 +81,7 @@ export class QuestionService {
           : this.prisma.$transaction(create)
       );
     } catch (error) {
-      if (isUniqueConstraintError(error)) throw new ConflictException(QUESTION_ALREADY_EXISTS);
+      if (isUniqueViolation(error)) throw new ConflictException(QUESTION_ALREADY_EXISTS);
       throw error;
     }
 
@@ -204,7 +205,7 @@ export class QuestionService {
         })
       );
     } catch (error) {
-      if (isUniqueConstraintError(error)) throw new ConflictException(QUESTION_ALREADY_EXISTS);
+      if (isUniqueViolation(error)) throw new ConflictException(QUESTION_ALREADY_EXISTS);
       throw error;
     }
 
@@ -225,10 +226,6 @@ export class QuestionService {
     });
     if (deleted.count) this.logger.info({ questionId: id }, QUESTION_DELETED_LOG);
   }
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
 
 async function retryMongoWriteConflict<T>(operation: () => Promise<T>): Promise<T> {

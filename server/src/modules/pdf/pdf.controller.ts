@@ -1,11 +1,5 @@
-import {
-  ApiBearerAuth,
-  ApiConsumes,
-  ApiHeader,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
   BadRequestException,
   Controller,
@@ -37,7 +31,7 @@ export class PdfController {
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiConsumes('multipart/form-data')
-  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiIdempotencyKey()
   @ApiOperation({ summary: 'Upload a study PDF for asynchronous indexing' })
   @ApiResponse({ status: HttpStatus.ACCEPTED, description: 'PDF accepted for indexing' })
   async upload(
@@ -108,11 +102,7 @@ export class PdfController {
 
   @Post(':pdfId/reindex')
   @HttpCode(HttpStatus.ACCEPTED)
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey()
   @ApiOperation({ summary: 'Rebuild the searchable index for an owned PDF' })
   @ApiResponse({ status: HttpStatus.ACCEPTED, description: 'PDF reindex accepted' })
   async reindex(

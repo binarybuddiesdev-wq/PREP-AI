@@ -26,6 +26,7 @@ import type {
   StudyChatMessage,
   StudyChatPromptMessage,
 } from './study-chat.types.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
 
 const STUDY_CHAT_LEASE_RENEW_INTERVAL_MS = 60 * 1_000;
 
@@ -97,7 +98,7 @@ export class StudyChatService {
       await this.idempotency.complete(operation.claim, serializeConversationView(view));
       return view;
     } catch (error) {
-      if (isUniqueConstraintError(error)) {
+      if (isUniqueViolation(error)) {
         try {
           const concurrent = await this.prisma.studyChatConversation.findFirst({
             where: { id: conversationId, userId },
@@ -392,10 +393,6 @@ function hasOperation(value: Prisma.JsonValue, operationId: string, fingerprint:
         item.requestFingerprint === fingerprint
     )
   );
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
 
 function serializeConversationView(view: StudyChatConversationView): Prisma.InputJsonValue {

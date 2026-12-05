@@ -38,6 +38,7 @@ import type { UpdateUserSettingsInput } from './dto/update-user-settings.schema.
 
 @ApiTags(ApiTagsEnum.USERS)
 @Controller(ApiRoutes.USERS)
+@ApiBearerAuth()
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class UserController {
   constructor(
@@ -46,7 +47,6 @@ export class UserController {
     private readonly userService: UserService
   ) {}
 
-  @ApiBearerAuth()
   @Get('me')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.USER_GET_ME })
@@ -57,7 +57,6 @@ export class UserController {
     return { message: GET_ME_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Get('settings')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.USER_GET_SETTINGS })
@@ -69,7 +68,6 @@ export class UserController {
     return { message: GET_SETTINGS_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Patch('settings')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.USER_UPDATE_SETTINGS })
@@ -84,7 +82,6 @@ export class UserController {
     return { message: UPDATE_SETTINGS_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Patch('setup-complete')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.USER_SETUP_COMPLETE })
@@ -98,7 +95,6 @@ export class UserController {
     return { message: SETUP_COMPLETE_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Roles('ADMIN')
   @Get(':clerkUserId')
   @HttpCode(200)

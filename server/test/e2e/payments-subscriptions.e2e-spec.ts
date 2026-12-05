@@ -65,7 +65,8 @@ describe('Razorpay subscription persistence and role projection', () => {
       database!.mongo,
       database!.postgresProvider,
       provider,
-      jobs as never
+      jobs as never,
+      { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never
     );
 
     try {

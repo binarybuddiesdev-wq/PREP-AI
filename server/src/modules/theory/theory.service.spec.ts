@@ -23,7 +23,7 @@ describe('TheoryService', () => {
   let prisma: {
     user: { findUnique: ReturnType<typeof vi.fn> };
     pdfSource: { findMany: ReturnType<typeof vi.fn> };
-    topic: { findUnique: ReturnType<typeof vi.fn> };
+    topic: { findUnique: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
     question: { findMany: ReturnType<typeof vi.fn> };
   };
   let postgres: {
@@ -124,7 +124,7 @@ describe('TheoryService', () => {
     prisma = {
       user: { findUnique: vi.fn() },
       pdfSource: { findMany: vi.fn() },
-      topic: { findUnique: vi.fn() },
+      topic: { findUnique: vi.fn(), findMany: vi.fn() },
       question: { findMany: vi.fn() },
     };
 
@@ -643,7 +643,7 @@ describe('TheoryService', () => {
 
       await expect(startSession(dto, 'user_001')).rejects.toBe(databaseError);
       expect(mockPinoLogger.warn).toHaveBeenCalledWith(
-        { error: 'Redis unavailable' },
+        { err: 'Redis unavailable' },
         'Could not release reserved theory session quota'
       );
     });
@@ -810,26 +810,6 @@ describe('TheoryService', () => {
 
       expect(prisma.question.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { topicId: { in: ['topic_001'] }, difficulty: 'Mid' } })
-      );
-    });
-
-    it('continues without a topic filter if the client disappears while loading weak topics', async () => {
-      const client = postgres.client_;
-      client.theorySession.findFirst.mockResolvedValue({
-        ...mockSession,
-        mode: 'weak',
-        topicId: null,
-      });
-      Object.defineProperty(postgres, 'client_', {
-        configurable: true,
-        get: vi.fn().mockReturnValueOnce(client).mockReturnValueOnce(undefined),
-      });
-      prisma.question.findMany.mockResolvedValue(mockQuestions);
-
-      await service.getSessionQuestions('session_001', 'user_001', dto);
-
-      expect(prisma.question.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { difficulty: 'Mid' } })
       );
     });
   });
@@ -1293,7 +1273,7 @@ describe('TheoryService', () => {
         { ...mockSession, id: 'session_002', topicId: 'topic_001', avgScore: 6 },
       ];
       postgres.client_.theorySession.findMany.mockResolvedValue(sessions);
-      prisma.topic.findUnique.mockResolvedValue(mockTopic);
+      prisma.topic.findMany.mockResolvedValue([mockTopic]);
 
       const result = await service.getWeakAreas('user_001');
 
@@ -1304,7 +1284,29 @@ describe('TheoryService', () => {
       expect(result[0].sessionsCount).toBe(2);
       expect(postgres.client_.theorySession.findMany).toHaveBeenCalledWith({
         where: { userId: 'user_001', status: 'completed', topicId: { not: null } },
+        select: { topicId: true, avgScore: true, startedAt: true },
       });
+    });
+
+    it('should load every weak topic name in a single query', async () => {
+      postgres.client_.theorySession.findMany.mockResolvedValue([
+        { ...mockSession, topicId: 'topic_001', avgScore: 5 },
+        { ...mockSession, id: 'session_002', topicId: 'topic_002', avgScore: 4 },
+        { ...mockSession, id: 'session_003', topicId: 'topic_003', avgScore: 9 },
+      ]);
+      prisma.topic.findMany.mockResolvedValue([
+        { id: 'topic_001', name: 'React' },
+        { id: 'topic_002', name: 'Node.js' },
+      ]);
+
+      await service.getWeakAreas('user_001');
+
+      expect(prisma.topic.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.topic.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ['topic_001', 'topic_002'] } },
+        select: { id: true, name: true },
+      });
+      expect(prisma.topic.findUnique).not.toHaveBeenCalled();
     });
 
     it('should return empty array when no weak areas', async () => {
@@ -1322,13 +1324,10 @@ describe('TheoryService', () => {
         { ...mockSession, id: 'session_002', topicId: 'topic_001', avgScore: 3 },
       ];
       postgres.client_.theorySession.findMany.mockResolvedValue(sessions);
-      prisma.topic.findUnique.mockImplementation(({ where: { id } }: { where: { id: string } }) => {
-        const topics: Record<string, { id: string; name: string; slug: string }> = {
-          topic_001: { id: 'topic_001', name: 'CSS', slug: 'css' },
-          topic_002: { id: 'topic_002', name: 'Node.js', slug: 'nodejs' },
-        };
-        return Promise.resolve(topics[id] ?? null);
-      });
+      prisma.topic.findMany.mockResolvedValue([
+        { id: 'topic_001', name: 'CSS' },
+        { id: 'topic_002', name: 'Node.js' },
+      ]);
 
       const result = await service.getWeakAreas('user_001');
 
@@ -1343,7 +1342,7 @@ describe('TheoryService', () => {
         { ...mockSession, topicId: 'deleted-topic', avgScore: 4 },
       ];
       postgres.client_.theorySession.findMany.mockResolvedValue(sessions);
-      prisma.topic.findUnique.mockResolvedValue(null);
+      prisma.topic.findMany.mockResolvedValue([]);
 
       await expect(service.getWeakAreas('user_001')).resolves.toMatchObject([
         { topicId: 'deleted-topic', topicName: 'Unknown Topic', avgScore: 4 },
@@ -1357,7 +1356,7 @@ describe('TheoryService', () => {
         { ...mockSession, startedAt: earlier, avgScore: 4 },
         { ...mockSession, id: 'session_002', startedAt: later, avgScore: 6 },
       ]);
-      prisma.topic.findUnique.mockResolvedValue(mockTopic);
+      prisma.topic.findMany.mockResolvedValue([mockTopic]);
 
       await expect(service.getWeakAreas('user_001')).resolves.toMatchObject([
         { lastPracticed: later, avgScore: 5 },

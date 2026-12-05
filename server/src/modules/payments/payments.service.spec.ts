@@ -11,6 +11,8 @@ import { RazorpayApiError, RazorpayProvider } from './razorpay-provider.js';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@/generated/postgresql-client/index.js';
 
+const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
 const configuredProvider = () =>
   new RazorpayProvider({
     get: (key: string) =>
@@ -109,7 +111,13 @@ describe('PaymentsService webhook intake', () => {
       status: 'created',
       short_url: 'https://rzp.io/i/1',
     });
-    const service = new PaymentsService({} as never, postgres as never, provider, {} as never);
+    const service = new PaymentsService(
+      {} as never,
+      postgres as never,
+      provider,
+      {} as never,
+      logger as never
+    );
 
     const result = await service.startSubscription('user_1', { plan: 'monthly' }, 'request-1');
 
@@ -138,7 +146,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(reusedTx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(
       reused.startSubscription('user_1', { plan: 'monthly' }, 'request-1')
@@ -149,7 +158,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(reusedTx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(
       mismatch.startSubscription('user_1', { plan: 'yearly' }, 'request-1')
@@ -167,7 +177,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(activeTx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(
       active.startSubscription('user_1', { plan: 'yearly' }, 'request-2')
@@ -176,7 +187,13 @@ describe('PaymentsService webhook intake', () => {
 
   it('rejects a missing idempotency key and reports disabled checkout configuration', async () => {
     const provider = configuredProvider();
-    const service = new PaymentsService({} as never, {} as never, provider, {} as never);
+    const service = new PaymentsService(
+      {} as never,
+      {} as never,
+      provider,
+      {} as never,
+      logger as never
+    );
     await expect(
       service.startSubscription('user_1', { plan: 'monthly' }, undefined)
     ).rejects.toThrow(BadRequestException);
@@ -185,7 +202,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       {} as never,
       new RazorpayProvider({ get: () => undefined } as unknown as ConfigService),
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(
       disabled.startSubscription('user_1', { plan: 'monthly' }, 'request-1')
@@ -208,7 +226,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(
       service.startSubscription('user_1', { plan: 'monthly' }, 'request-1')
@@ -231,7 +250,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(service.getCurrentSubscription('user_1')).resolves.toMatchObject({
       id: 'local_1',
@@ -241,9 +261,15 @@ describe('PaymentsService webhook intake', () => {
 
   it('rejects a bad signature before touching persistent state', async () => {
     const postgres = { withTenantContext: vi.fn() };
-    const service = new PaymentsService({} as never, postgres as never, configuredProvider(), {
-      enqueue: vi.fn(),
-    } as never);
+    const service = new PaymentsService(
+      {} as never,
+      postgres as never,
+      configuredProvider(),
+      {
+        enqueue: vi.fn(),
+      } as never,
+      logger as never
+    );
 
     await expect(
       service.acceptWebhook(Buffer.from('{}'), '00'.repeat(32), 'evt_1')
@@ -257,7 +283,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgres as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
     const good = createWebhookRequest();
     await expect(service.acceptWebhook(good.rawBody, good.signature, undefined)).rejects.toThrow(
@@ -282,7 +309,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(
       service.acceptWebhook(request.rawBody, request.signature, request.eventId)
@@ -319,7 +347,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
-      jobs as never
+      jobs as never,
+      logger as never
     );
     await expect(
       service.acceptWebhook(request.rawBody, request.signature, request.eventId)
@@ -371,7 +400,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgres as never,
       configuredProvider(),
-      jobs as never
+      jobs as never,
+      logger as never
     );
 
     await expect(service.acceptWebhook(rawBody, signature, 'evt_1')).resolves.toEqual({
@@ -445,7 +475,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
-      { enqueue: vi.fn().mockResolvedValue('job_1') } as never
+      { enqueue: vi.fn().mockResolvedValue('job_1') } as never,
+      logger as never
     );
 
     await expect(service.acceptWebhook(rawBody, signature, 'evt_charge')).resolves.toEqual({
@@ -545,9 +576,15 @@ describe('PaymentsService webhook intake', () => {
       updated_at: Math.floor(Date.now() / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'req_1' },
     });
-    const service = new PaymentsService(mongo as never, postgres as never, provider, {
-      enqueue: vi.fn(),
-    } as never);
+    const service = new PaymentsService(
+      mongo as never,
+      postgres as never,
+      provider,
+      {
+        enqueue: vi.fn(),
+      } as never,
+      logger as never
+    );
 
     await service.processWebhookEvent('user_1', 'evt_1');
 
@@ -586,7 +623,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await service.processWebhookEvent('user_1', 'evt_done');
@@ -604,7 +642,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await service.processWebhookEvent('user_1', 'evt_missing');
     expect(fetch).not.toHaveBeenCalled();
@@ -662,7 +701,8 @@ describe('PaymentsService webhook intake', () => {
       mongo as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await service.processWebhookEvent('user_1', 'evt_1');
     expect(mongo.user.update).toHaveBeenCalledWith({
@@ -727,7 +767,8 @@ describe('PaymentsService webhook intake', () => {
       mongo as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await service.processWebhookEvent('user_1', 'evt_old');
@@ -786,7 +827,8 @@ describe('PaymentsService webhook intake', () => {
       mongo as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await service.processWebhookEvent('user_1', 'evt_1');
     expect(mongo.user.update).not.toHaveBeenCalled();
@@ -805,7 +847,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgres as never,
       configuredProvider(),
-      jobs as never
+      jobs as never,
+      logger as never
     );
 
     await service.reconcilePendingPayments();
@@ -879,7 +922,8 @@ describe('PaymentsService webhook intake', () => {
         ),
       } as never,
       provider,
-      jobs as never
+      jobs as never,
+      logger as never
     );
 
     await expect(service.reconcilePendingPayments()).resolves.toBeUndefined();
@@ -957,9 +1001,15 @@ describe('PaymentsService webhook intake', () => {
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'fetchSubscription').mockRejectedValue(new Error('Razorpay unavailable'));
-    const service = new PaymentsService(mongo as never, postgres as never, provider, {
-      enqueue: vi.fn(),
-    } as never);
+    const service = new PaymentsService(
+      mongo as never,
+      postgres as never,
+      provider,
+      {
+        enqueue: vi.fn(),
+      } as never,
+      logger as never
+    );
 
     await expect(service.reconcilePendingPayments()).resolves.toBeUndefined();
 
@@ -1006,7 +1056,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
-      { enqueue: vi.fn().mockResolvedValue('job_1') } as never
+      { enqueue: vi.fn().mockResolvedValue('job_1') } as never,
+      logger as never
     );
 
     await expect(
@@ -1020,7 +1071,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       { client_: undefined, workerClient_: undefined } as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(service.reconcilePendingPayments()).resolves.toBeUndefined();
   });
@@ -1037,7 +1089,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgres as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await service.cleanupExpiredPaymentCharges();
@@ -1055,7 +1108,8 @@ describe('PaymentsService webhook intake', () => {
       {} as never,
       postgres as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cleanupExpiredPaymentCharges()).resolves.toBeUndefined();
@@ -1104,7 +1158,8 @@ describe('PaymentsService subscription cancellation', () => {
       mongo as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).resolves.toMatchObject({
@@ -1137,7 +1192,8 @@ describe('PaymentsService subscription cancellation', () => {
       { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).resolves.toMatchObject({
@@ -1162,7 +1218,8 @@ describe('PaymentsService subscription cancellation', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).rejects.toThrow(ConflictException);
@@ -1195,7 +1252,8 @@ describe('PaymentsService subscription cancellation', () => {
       mongo as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).resolves.toMatchObject({
@@ -1225,7 +1283,8 @@ describe('PaymentsService subscription cancellation', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).rejects.toThrow(
@@ -1251,7 +1310,8 @@ describe('PaymentsService subscription cancellation', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).rejects.toThrow(
@@ -1280,7 +1340,8 @@ describe('PaymentsService subscription cancellation', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).rejects.toThrow(
@@ -1308,7 +1369,8 @@ describe('PaymentsService subscription cancellation', () => {
       {} as never,
       postgresFor(tx) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.cancelCurrentSubscription('user_1')).rejects.toThrow(
@@ -1326,7 +1388,8 @@ describe('PaymentsService subscription cancellation', () => {
         paymentSubscription: { findFirst: vi.fn().mockResolvedValue(null) },
       }) as never,
       provider,
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(noSubscription.cancelCurrentSubscription('user_1')).rejects.toThrow(
       NotFoundException
@@ -1336,7 +1399,8 @@ describe('PaymentsService subscription cancellation', () => {
       {} as never,
       {} as never,
       new RazorpayProvider({ get: () => undefined } as unknown as ConfigService),
-      {} as never
+      {} as never,
+      logger as never
     );
     await expect(disabled.cancelCurrentSubscription('user_1')).rejects.toThrow(
       ServiceUnavailableException
@@ -1407,7 +1471,13 @@ describe('PaymentsService full refunds', () => {
       postgres,
       provider,
       refund,
-      service: new PaymentsService({} as never, postgres as never, provider, {} as never),
+      service: new PaymentsService(
+        {} as never,
+        postgres as never,
+        provider,
+        {} as never,
+        logger as never
+      ),
     };
   };
 
@@ -1416,7 +1486,8 @@ describe('PaymentsService full refunds', () => {
       {} as never,
       { client_: undefined } as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await expect(service.reconcilePendingRefunds()).resolves.toBeUndefined();
@@ -1606,7 +1677,13 @@ describe('PaymentsService full refunds', () => {
         currency: pending.currency,
       },
     ]);
-    const service = new PaymentsService({} as never, postgres as never, provider, {} as never);
+    const service = new PaymentsService(
+      {} as never,
+      postgres as never,
+      provider,
+      {} as never,
+      logger as never
+    );
 
     await service.reconcilePendingRefunds();
 
@@ -1662,7 +1739,13 @@ describe('PaymentsService full refunds', () => {
         currency: pending.currency,
       },
     ]);
-    const service = new PaymentsService({} as never, postgres as never, provider, {} as never);
+    const service = new PaymentsService(
+      {} as never,
+      postgres as never,
+      provider,
+      {} as never,
+      logger as never
+    );
 
     await service.reconcilePendingRefunds();
 
@@ -1682,7 +1765,8 @@ describe('PaymentsService full refunds', () => {
       {} as never,
       postgres as never,
       configuredProvider(),
-      {} as never
+      {} as never,
+      logger as never
     );
 
     await service.reconcilePendingRefunds();

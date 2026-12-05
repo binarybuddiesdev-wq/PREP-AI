@@ -16,10 +16,19 @@ import { JOB_QUEUE_NAMES } from '@/common/jobs/job-queue.constants.js';
 import { getCodingLimits } from '@/common/utils/role-limits.js';
 import { getCodingStreakDays } from './coding-stats.js';
 import {
+  assertSameIdempotentRequest,
   createIdempotencyOperationId,
-  createIdempotencyRequestFingerprint,
   requireIdempotencyKey,
 } from '@/common/idempotency/index.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
+import {
+  codingReviewQuotaKey,
+  codingSolvedItemKey,
+  codingSolvedQuotaKey,
+} from '@/common/utils/quota-keys.js';
+import { requireUserRole } from '@/common/utils/require-user-role.js';
+import { getSecondsUntilUtcMidnight, getUtcDay } from '@/common/utils/utc-day.js';
+import { requirePostgresClient } from '@/prisma/postgres-availability.js';
 import {
   CODING_DAILY_LIMIT_REACHED,
   CODING_DAILY_REVIEW_LIMIT_REACHED,
@@ -29,9 +38,7 @@ import {
   CODING_SESSION_COMPLETED_ERROR,
   CODING_SESSION_NOT_FOUND,
   CODING_SUBMISSION_IN_PROGRESS,
-  IDEMPOTENCY_KEY_REUSED,
   CODING_STATS_UNAVAILABLE,
-  ERROR_MESSAGES,
 } from '@/common/constants/api.constants.js';
 import type { ICodingExecutionJobData } from './coding-execution.types.js';
 import type { PrismaClient as PostgresPrismaClient } from '../../generated/postgresql-client/index.js';
@@ -46,6 +53,8 @@ import { QuestionAssignmentService } from '@/modules/question-bank/question-assi
 
 const CODING_EXECUTION_RATE_LIMIT = 10;
 const CODING_EXECUTION_RATE_WINDOW_SECONDS = 60;
+const AUTO_SESSION_PROBLEM_COUNT = 10;
+const MAX_ASSIGNABLE_PROBLEM_CANDIDATES = 10_000;
 
 @Injectable()
 export class CodingService {
@@ -153,8 +162,8 @@ export class CodingService {
             where: { id: { in: dto.problemIds } },
             select: { id: true },
           })
-        : await pg.codingQuestion.findMany({ select: { id: true }, take: 10_000 });
-      const problemIds = selected.map((problem: { id: string }) => problem.id);
+        : await this.listAssignableProblems(pg);
+      const problemIds = selected.map((problem) => problem.id);
       if (dto.problemIds?.length && problemIds.length !== dto.problemIds.length) {
         throw new NotFoundException('One or more coding problems were not found');
       }
@@ -168,7 +177,7 @@ export class CodingService {
               ? problemIds
               : this.questionAssignment
                 ? []
-                : problemIds.slice(0, 10),
+                : problemIds.slice(0, AUTO_SESSION_PROBLEM_COUNT),
           },
         })
       );
@@ -177,7 +186,7 @@ export class CodingService {
         : this.assignAutoProblems(created, userId, pg, problemIds);
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
-      if (this.isUniqueViolation(error)) {
+      if (isUniqueViolation(error)) {
         const winner = await findExistingSession();
         if (winner) {
           const replay = this.replaySessionStart(winner, dto.problemIds);
@@ -197,21 +206,22 @@ export class CodingService {
   ): Promise<T> {
     if (!this.questionAssignment || session.problemIds.length) return session;
     const candidates =
-      suppliedCandidates ??
-      (
-        await pg.codingQuestion.findMany({
-          select: { id: true },
-          take: 10_000,
-        })
-      ).map(({ id }) => id);
+      suppliedCandidates ?? (await this.listAssignableProblems(pg)).map(({ id }) => id);
     const problemIds = await this.questionAssignment.assignCodingProblems(
       userId,
       session.id,
       'all-coding-topics',
       candidates,
-      10
+      AUTO_SESSION_PROBLEM_COUNT
     );
     return { ...session, problemIds };
+  }
+
+  private listAssignableProblems(pg: PostgresPrismaClient) {
+    return pg.codingQuestion.findMany({
+      select: { id: true },
+      take: MAX_ASSIGNABLE_PROBLEM_CANDIDATES,
+    });
   }
 
   private replaySessionStart<T extends { problemIds: string[] }>(
@@ -220,20 +230,12 @@ export class CodingService {
   ): T {
     if (!requestedProblemIds?.length) return session;
 
-    const persistedFingerprint = createIdempotencyRequestFingerprint('coding-session', {
-      problemIds: [...session.problemIds].sort(),
-    });
-    const requestFingerprint = createIdempotencyRequestFingerprint('coding-session', {
-      problemIds: [...requestedProblemIds].sort(),
-    });
-    if (persistedFingerprint !== requestFingerprint) {
-      throw new ConflictException(IDEMPOTENCY_KEY_REUSED);
-    }
+    assertSameIdempotentRequest(
+      'coding-session',
+      { problemIds: [...session.problemIds].sort() },
+      { problemIds: [...requestedProblemIds].sort() }
+    );
     return session;
-  }
-
-  private isUniqueViolation(error: unknown): boolean {
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
   }
 
   async runCode(sessionId: string, userId: string, dto: ExecuteCodingDto, idempotencyKey: string) {
@@ -264,15 +266,11 @@ export class CodingService {
     this.assertInProgress(session);
     await this.reserveExecutionCapacity(userId);
 
-    const roleUser = await this.prisma.user.findUnique({
-      where: { clerkUserId: userId },
-      select: { role: true },
-    });
-    if (!roleUser) throw new NotFoundException('User not found');
-    const dailyLimit = getCodingLimits(roleUser.role, this.config, localTestMode).dailySolved;
-    const quotaKey = `coding-solved:${userId}:${this.utcDate()}${localTestMode ? ':local-test' : ''}`;
-    const itemKey = `coding-problem:${userId}:${dto.problemId}${localTestMode ? ':local-test' : ''}`;
-    const ttlSeconds = this.secondsUntilUtcMidnight();
+    const role = await requireUserRole(this.prisma, userId);
+    const dailyLimit = getCodingLimits(role, this.config, localTestMode).dailySolved;
+    const quotaKey = codingSolvedQuotaKey(userId, getUtcDay(), localTestMode);
+    const itemKey = codingSolvedItemKey(userId, dto.problemId, localTestMode);
+    const ttlSeconds = getSecondsUntilUtcMidnight();
     let reservation;
     try {
       reservation = await this.redis.reserveUniqueQuota(
@@ -372,19 +370,15 @@ export class CodingService {
       throw new ConflictException('Coding review is in an invalid state');
     }
 
-    const roleUser = await this.prisma.user.findUnique({
-      where: { clerkUserId: userId },
-      select: { role: true },
-    });
-    if (!roleUser) throw new NotFoundException('User not found');
-    const reviewLimit = getCodingLimits(roleUser.role, this.config, localTestMode).dailyReviews;
-    const quotaKey = `coding-reviews:${userId}:${this.utcDate()}${localTestMode ? ':local-test' : ''}`;
+    const role = await requireUserRole(this.prisma, userId);
+    const reviewLimit = getCodingLimits(role, this.config, localTestMode).dailyReviews;
+    const quotaKey = codingReviewQuotaKey(userId, getUtcDay(), localTestMode);
     let reservation: { allowed: boolean };
     try {
       reservation = await this.redis.reserveQuota(
         quotaKey,
         reviewLimit,
-        this.secondsUntilUtcMidnight()
+        getSecondsUntilUtcMidnight()
       );
     } catch (error) {
       this.logger.error({ err: error }, 'Coding review quota service unavailable');
@@ -508,7 +502,7 @@ export class CodingService {
   }
 
   async completeSession(sessionId: string, userId: string) {
-    const pg = this.database();
+    this.database();
     try {
       return await this.postgres.withTenantContext(userId, async (transaction) => {
         const session = await transaction.codingSession.findFirst({
@@ -541,7 +535,7 @@ export class CodingService {
   }
 
   async getSessionHistory(userId: string, dto: CodingSessionHistoryDto) {
-    const pg = this.database();
+    this.database();
     const page = dto.page ?? 1;
     const limit = dto.limit ?? 20;
     try {
@@ -563,16 +557,13 @@ export class CodingService {
   }
 
   async getStats(userId: string, localTestMode = false) {
-    let roleUser;
+    let role: string;
     try {
-      roleUser = await this.prisma.user.findUnique({
-        where: { clerkUserId: userId },
-        select: { role: true },
-      });
+      role = await requireUserRole(this.prisma, userId);
     } catch (error) {
+      if (error instanceof NotFoundException) throw error;
       throw new ServiceUnavailableException(CODING_STATS_UNAVAILABLE, { cause: error });
     }
-    if (!roleUser) throw new NotFoundException(ERROR_MESSAGES.USER_NOT_FOUND);
 
     let acceptedProblems: Array<{ problemId: string }>;
     let acceptedDates: Array<{ activeDate: string }>;
@@ -604,20 +595,16 @@ export class CodingService {
     let dailySolvedUsage: number;
     let dailyReviewUsage: number;
     try {
-      const utcDate = this.utcDate(now);
+      const utcDay = getUtcDay(now);
       [dailySolvedUsage, dailyReviewUsage] = await Promise.all([
-        this.redis.getQuotaUsage(
-          `coding-solved:${userId}:${utcDate}${localTestMode ? ':local-test' : ''}`
-        ),
-        this.redis.getQuotaUsage(
-          `coding-reviews:${userId}:${utcDate}${localTestMode ? ':local-test' : ''}`
-        ),
+        this.redis.getQuotaUsage(codingSolvedQuotaKey(userId, utcDay, localTestMode)),
+        this.redis.getQuotaUsage(codingReviewQuotaKey(userId, utcDay, localTestMode)),
       ]);
     } catch (error) {
       throw new ServiceUnavailableException(CODING_STATS_UNAVAILABLE, { cause: error });
     }
 
-    const limits = getCodingLimits(roleUser.role, this.config, localTestMode);
+    const limits = getCodingLimits(role, this.config, localTestMode);
     return {
       solved: acceptedProblems.length,
       dailySolved: { used: dailySolvedUsage, limit: limits.dailySolved },
@@ -639,7 +626,7 @@ export class CodingService {
       throw this.databaseError(error);
     }
     if (!session) throw new NotFoundException(CODING_SESSION_NOT_FOUND);
-    return session as { id: string; userId: string; problemIds: string[]; status: string };
+    return session;
   }
 
   private async loadSessionProblem(
@@ -701,21 +688,23 @@ export class CodingService {
     dto: ExecuteCodingDto,
     operation: 'run' | 'submit'
   ) {
-    const expected = createIdempotencyRequestFingerprint('coding-execution', {
-      sessionId,
-      problemId: dto.problemId,
-      operation,
-      language: dto.language,
-      code: dto.code,
-    });
-    const persisted = createIdempotencyRequestFingerprint('coding-execution', {
-      sessionId: execution.sessionId,
-      problemId: execution.problemId,
-      operation: execution.operation,
-      language: execution.language,
-      code: execution.sourceCode,
-    });
-    if (expected !== persisted) throw new ConflictException(IDEMPOTENCY_KEY_REUSED);
+    assertSameIdempotentRequest(
+      'coding-execution',
+      {
+        sessionId: execution.sessionId,
+        problemId: execution.problemId,
+        operation: execution.operation,
+        language: execution.language,
+        code: execution.sourceCode,
+      },
+      {
+        sessionId,
+        problemId: dto.problemId,
+        operation,
+        language: dto.language,
+        code: dto.code,
+      }
+    );
   }
 
   private executionSummary(execution: {
@@ -772,7 +761,7 @@ export class CodingService {
         })
       );
     } catch (error) {
-      if ((error as { code?: string })?.code === 'P2002') {
+      if (isUniqueViolation(error)) {
         const replay = await this.findReplay(sessionId, userId, executionId, dto, operation);
         if (replay) return replay;
       }
@@ -837,10 +826,7 @@ export class CodingService {
   }
 
   private database(): PostgresPrismaClient {
-    if (!this.postgres.client_) {
-      throw new ServiceUnavailableException(CODING_DATABASE_UNAVAILABLE);
-    }
-    return this.postgres.client_ as PostgresPrismaClient;
+    return requirePostgresClient(this.postgres, CODING_DATABASE_UNAVAILABLE);
   }
 
   private databaseError(error: unknown) {
@@ -865,15 +851,5 @@ export class CodingService {
     } catch (error) {
       this.logger.error({ err: error }, 'Failed to release a coding solve reservation');
     }
-  }
-
-  private utcDate(currentTime = new Date()) {
-    return currentTime.toISOString().slice(0, 10);
-  }
-
-  private secondsUntilUtcMidnight() {
-    const now = new Date();
-    const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    return Math.max(1, Math.ceil((midnight - now.getTime()) / 1000));
   }
 }

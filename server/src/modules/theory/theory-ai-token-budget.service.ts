@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@/prisma/prisma.service.js';
 import { RedisService } from '@/common/redis/redis.service.js';
 import { getAiTokenBudgetLimit } from '@/common/utils/role-limits.js';
+import { aiTokenQuotaKey } from '@/common/utils/quota-keys.js';
+import { getSecondsUntilUtcMidnight, getUtcDay } from '@/common/utils/utc-day.js';
 
 export interface TheoryAiTokenReservation {
   allowed: boolean;
@@ -31,10 +33,8 @@ export class TheoryAiTokenBudgetService {
       select: { role: true },
     });
     const role = user?.role ?? 'USER';
-    const utcDay = now.toISOString().slice(0, 10);
-    const utcMidnight = new Date(`${utcDay}T00:00:00.000Z`).getTime();
-    const ttlSeconds = Math.max(1, Math.ceil((utcMidnight + 86_400_000 - now.getTime()) / 1000));
-    const quotaKey = `quota:${userId}:${utcDay}:ai_tokens`;
+    const ttlSeconds = getSecondsUntilUtcMidnight(now);
+    const quotaKey = aiTokenQuotaKey(userId, getUtcDay(now));
     const reservationKey = `${quotaKey}:reservation:${reservationId}`;
     const reservation = await this.redis.reserveTokenQuota(
       quotaKey,

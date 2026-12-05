@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Prisma } from '@/generated/postgresql-client/index.js';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
+import { getErrorName } from '@/common/utils/error-name.js';
 
 export type TAuditActorType = 'ADMIN' | 'USER' | 'SYSTEM' | 'PROVIDER' | 'ANONYMOUS';
 export type TAuditAction =
@@ -30,6 +31,11 @@ export interface IAuditLogInput {
 type TAuditLogClient = {
   $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Promise<number>;
 };
+
+// Prisma's overloaded $executeRaw is not directly assignable to the narrow audit client shape.
+export const asAuditLogClient = (
+  client: Pick<Prisma.TransactionClient, '$executeRaw'> | undefined
+): TAuditLogClient | undefined => client as TAuditLogClient | undefined;
 
 export async function appendAuditLog(
   client: TAuditLogClient | undefined,
@@ -203,5 +209,5 @@ export class AuditLogService {
 }
 
 function redactError(error: unknown): { name: string } {
-  return { name: error instanceof Error ? error.name : 'UnknownError' };
+  return { name: getErrorName(error) };
 }

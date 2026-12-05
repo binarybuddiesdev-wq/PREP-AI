@@ -13,6 +13,7 @@ import { PrismaService } from '@/prisma/prisma.service.js';
 import { RedisService } from '@/common/redis/redis.service.js';
 import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { JOB_QUEUE_NAMES } from '@/common/jobs/job-queue.constants.js';
+import { PdfExtractionError } from './pdf-extraction.error.js';
 import { PdfStorageService } from './pdf-storage.service.js';
 import { PdfTextExtractor } from './pdf-text-extractor.js';
 import { validatePdfUpload } from './pdf-upload.validation.js';
@@ -23,10 +24,20 @@ import {
 } from '@/common/idempotency/index.js';
 import { createPdfUploadSourceId } from './pdf-upload-idempotency.js';
 import { IDEMPOTENCY_KEY_REUSED } from '@/common/constants/api.constants.js';
+import { enqueueBestEffort } from '@/common/jobs/enqueue-best-effort.js';
+import { getPdfLimits, type IPdfLimits } from '@/common/utils/pdf-limits.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
+import { pdfUploadQuotaKey } from '@/common/utils/quota-keys.js';
+import { getSecondsUntilUtcMidnight, getUtcDay } from '@/common/utils/utc-day.js';
 
 const ACTIVE_STATUSES = ['uploading', 'queued', 'processing', 'ready', 'deleting'];
 const MAX_LIST_LIMIT = 50;
 const MAX_PDF_REINDEX_OPERATIONS = 100;
+const DISPATCH_BATCH_SIZE = 100;
+const DISPATCH_CLAIM_TIMEOUT_MS = 30_000;
+const REINDEX_SOURCE_NOT_FOUND = 'PDF source not found or cannot be reindexed';
+const PDF_PARSE_FAILED_MESSAGE =
+  'PDF could not be parsed. Check that the file is a valid, unencrypted PDF.';
 
 interface IPdfReindexOperation {
   operationId: string;
@@ -67,8 +78,13 @@ export class PdfService {
     userId: string,
     idempotencyKey: string
   ) {
-    const maxBytes = this.config.get<number>('PDF_MAX_FILE_BYTES', 10 * 1024 * 1024);
-    const { displayName, byteSize } = validatePdfUpload(buffer, filename, mimetype, maxBytes);
+    const limits = getPdfLimits(this.config);
+    const { displayName, byteSize } = validatePdfUpload(
+      buffer,
+      filename,
+      mimetype,
+      limits.maxFileBytes
+    );
     const key = requireIdempotencyKey(idempotencyKey);
     const contentHash = createHash('sha256').update(buffer).digest('hex');
     const sourceId = createPdfUploadSourceId(userId, key);
@@ -76,48 +92,26 @@ export class PdfService {
     const existing = await this.findMatchingUpload(sourceId, userId, fingerprint);
     if (existing) return existing;
 
-    const maxPages = this.config.get<number>('PDF_MAX_PAGES', 400);
     let extraction;
     try {
-      extraction = await this.extractor.extract(
-        buffer,
-        maxPages,
-        this.config.get<number>('PDF_MAX_EXTRACTED_CHARS', 1_000_000)
-      );
+      extraction = await this.extractor.extract(buffer, limits.maxPages, limits.maxExtractedChars);
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      if (message === 'PDF contains no extractable text') {
-        throw new BadRequestException(
-          'This PDF has no selectable text. Scanned PDFs are not supported yet.'
-        );
-      }
-      if (message === 'PDF exceeds the extracted text limit') {
-        throw new BadRequestException('PDF contains too much extractable text');
-      }
-      if (
-        message.startsWith('PDF exceeds the ') ||
-        message === 'PDF page limit must be a positive integer'
-      ) {
-        throw new BadRequestException(message);
-      }
-      throw new BadRequestException(
-        'PDF could not be parsed. Check that the file is a valid, unencrypted PDF.'
-      );
+      throw this.toExtractionRejection(error);
     }
 
     try {
-      await this.enforceStorageQuota(userId, byteSize);
+      await this.enforceStorageQuota(userId, byteSize, limits);
     } catch (error) {
       const concurrent = await this.findMatchingUpload(sourceId, userId, fingerprint);
       if (concurrent) return concurrent;
       throw error;
     }
-    const quotaKey = this.dailyUploadQuotaKey(userId);
+    const quotaKey = pdfUploadQuotaKey(userId, getUtcDay());
     try {
       const quota = await this.redis.reserveQuota(
         quotaKey,
-        this.config.get<number>('PDF_DAILY_UPLOADS_PER_USER', 9),
-        this.secondsUntilUtcMidnight()
+        limits.dailyUploadsPerUser,
+        getSecondsUntilUtcMidnight()
       );
       if (!quota.allowed) throw new ConflictException('Daily PDF upload limit reached');
     } catch (error) {
@@ -151,40 +145,24 @@ export class PdfService {
         data: { assetId, status: 'queued', failureCode: null, dispatchNeeded: true },
       });
 
-      try {
-        await this.jobs.enqueue(
-          JOB_QUEUE_NAMES.PDF_INGESTION,
-          {
-            idempotencyKey: `pdf:${source.id}:1`,
-            sourceId: source.id,
-            revision: 1,
-          },
-          'ingest'
-        );
-      } catch (error) {
-        this.logger.warn(
-          { sourceId: source.id, errorName: error instanceof Error ? error.name : 'UnknownError' },
-          'PDF source persisted as queued; worker reconciliation will dispatch it'
-        );
-      }
+      await enqueueBestEffort(this.jobs, this.logger, {
+        queueName: JOB_QUEUE_NAMES.PDF_INGESTION,
+        data: { idempotencyKey: `pdf:${source.id}:1`, sourceId: source.id, revision: 1 },
+        jobName: 'ingest',
+        logContext: { sourceId: source.id },
+        failureMessage: 'PDF source persisted as queued; worker reconciliation will dispatch it',
+      });
       return this.toPublicSource(queued);
     } catch (error) {
-      if (!source && this.isDuplicateKeyError(error)) {
-        await this.redis.releaseQuota(quotaKey).catch(() => undefined);
+      if (!source && isUniqueViolation(error)) {
+        await this.releaseUploadQuota(quotaKey);
         const concurrent = await this.findMatchingUpload(sourceId, userId, fingerprint);
         if (concurrent) return concurrent;
         throw new ConflictException('PDF upload key conflicts with an existing source');
       }
-      if (source) {
-        await this.prisma.pdfSource
-          .update({
-            where: { id: source.id },
-            data: { status: 'failed', failureCode: 'storage_upload_failed' },
-          })
-          .catch(() => undefined);
-      }
-      if (assetId) await this.storage.delete(assetId).catch(() => undefined);
-      await this.redis.releaseQuota(quotaKey).catch(() => undefined);
+      if (source) await this.markUploadFailed(source.id);
+      if (assetId) await this.discardUploadedAsset(assetId);
+      await this.releaseUploadQuota(quotaKey);
       throw error instanceof ServiceUnavailableException
         ? error
         : new ServiceUnavailableException('PDF upload could not be completed', { cause: error });
@@ -216,14 +194,56 @@ export class PdfService {
     return source ? this.replayUpload(source, userId, fingerprint) : undefined;
   }
 
-  private isDuplicateKeyError(error: unknown): boolean {
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+  private toExtractionRejection(error: unknown): BadRequestException {
+    if (!(error instanceof PdfExtractionError)) {
+      return new BadRequestException(PDF_PARSE_FAILED_MESSAGE);
+    }
+    switch (error.failure) {
+      case 'no_text':
+        return new BadRequestException(
+          'This PDF has no selectable text. Scanned PDFs are not supported yet.'
+        );
+      case 'too_much_text':
+        return new BadRequestException('PDF contains too much extractable text');
+      case 'too_many_pages':
+      case 'invalid_page_limit':
+        return new BadRequestException(error.message);
+      case 'unparseable':
+        return new BadRequestException(PDF_PARSE_FAILED_MESSAGE);
+    }
+  }
+
+  private async releaseUploadQuota(quotaKey: string): Promise<void> {
+    try {
+      await this.redis.releaseQuota(quotaKey);
+    } catch (error) {
+      this.logger.warn({ err: error }, 'Could not release the PDF upload quota reservation');
+    }
+  }
+
+  private async markUploadFailed(sourceId: string): Promise<void> {
+    try {
+      await this.prisma.pdfSource.update({
+        where: { id: sourceId },
+        data: { status: 'failed', failureCode: 'storage_upload_failed' },
+      });
+    } catch (error) {
+      this.logger.warn({ sourceId, err: error }, 'Could not mark the failed PDF upload');
+    }
+  }
+
+  private async discardUploadedAsset(assetId: string): Promise<void> {
+    try {
+      await this.storage.delete(assetId);
+    } catch (error) {
+      this.logger.warn({ assetId, err: error }, 'Could not delete the orphaned PDF asset');
+    }
   }
 
   async list(userId: string, limit = 20) {
     const safeLimit = Math.min(Math.max(Math.floor(limit), 1), MAX_LIST_LIMIT);
     const sources = await this.prisma.pdfSource.findMany({
-      where: { userId, status: { notIn: ['deleted'] } },
+      where: { userId, status: { not: 'deleted' } },
       orderBy: { createdAt: 'desc' },
       take: safeLimit,
     });
@@ -247,10 +267,7 @@ export class PdfService {
       throw new ConflictException('PDF source is not ready for preview');
     }
 
-    return this.storage.download(
-      source.assetId,
-      this.config.get<number>('PDF_MAX_FILE_BYTES', 10 * 1024 * 1024)
-    );
+    return this.storage.download(source.assetId, getPdfLimits(this.config).maxFileBytes);
   }
 
   async reindex(sourceId: string, userId: string, idempotencyKey: string | undefined) {
@@ -258,18 +275,13 @@ export class PdfService {
     const operationId = createIdempotencyOperationId(userId, `pdf-reindex:${sourceId}`, key);
     const requestFingerprint = createIdempotencyRequestFingerprint('pdf-reindex', { sourceId });
     const source = await this.prisma.pdfSource.findFirst({ where: { id: sourceId, userId } });
-    if (!source) {
-      throw new NotFoundException('PDF source not found or cannot be reindexed');
-    }
+    if (!source) throw new NotFoundException(REINDEX_SOURCE_NOT_FOUND);
 
     const existingOperation = this.findReindexOperation(source.reindexOperations, operationId);
     if (existingOperation)
       return this.replayReindex(sourceId, existingOperation, requestFingerprint);
-    if (source.status === 'deleted') {
-      throw new NotFoundException('PDF source not found or cannot be reindexed');
-    }
     if (!['ready', 'failed'].includes(source.status)) {
-      throw new NotFoundException('PDF source not found or cannot be reindexed');
+      throw new NotFoundException(REINDEX_SOURCE_NOT_FOUND);
     }
     if (!source.assetId)
       throw new ConflictException('PDF source file is unavailable for reindexing');
@@ -302,7 +314,7 @@ export class PdfService {
         where: { id: sourceId, userId },
       });
       if (!concurrentSource || concurrentSource.status === 'deleted') {
-        throw new NotFoundException('PDF source not found or cannot be reindexed');
+        throw new NotFoundException(REINDEX_SOURCE_NOT_FOUND);
       }
       const concurrentOperation = this.findReindexOperation(
         concurrentSource.reindexOperations,
@@ -314,22 +326,13 @@ export class PdfService {
       throw new ConflictException('PDF source changed; retry the reindex request');
     }
 
-    try {
-      await this.jobs.enqueue(
-        JOB_QUEUE_NAMES.PDF_INGESTION,
-        { idempotencyKey: `pdf:${source.id}:${revision}`, sourceId: source.id, revision },
-        'ingest'
-      );
-    } catch (error) {
-      this.logger.warn(
-        {
-          sourceId: source.id,
-          revision,
-          errorName: error instanceof Error ? error.name : 'UnknownError',
-        },
-        'PDF reindex persisted; worker reconciliation will dispatch it'
-      );
-    }
+    await enqueueBestEffort(this.jobs, this.logger, {
+      queueName: JOB_QUEUE_NAMES.PDF_INGESTION,
+      data: { idempotencyKey: `pdf:${source.id}:${revision}`, sourceId: source.id, revision },
+      jobName: 'ingest',
+      logContext: { sourceId: source.id, revision },
+      failureMessage: 'PDF reindex persisted; worker reconciliation will dispatch it',
+    });
     return { id: source.id, status: 'queued' as const, requestedRevision: revision };
   }
 
@@ -379,22 +382,17 @@ export class PdfService {
         data: { status: 'deleting', deletedAt: new Date(), dispatchNeeded: true },
       });
     }
-    try {
-      await this.jobs.enqueue(
-        JOB_QUEUE_NAMES.PDF_INGESTION,
-        {
-          idempotencyKey: `pdf-delete:${source.id}`,
-          sourceId: source.id,
-          revision: source.activeRevision,
-        },
-        'delete'
-      );
-    } catch (error) {
-      this.logger.warn(
-        { sourceId: source.id, errorName: error instanceof Error ? error.name : 'UnknownError' },
-        'PDF deletion persisted; worker reconciliation will dispatch cleanup'
-      );
-    }
+    await enqueueBestEffort(this.jobs, this.logger, {
+      queueName: JOB_QUEUE_NAMES.PDF_INGESTION,
+      data: {
+        idempotencyKey: `pdf-delete:${source.id}`,
+        sourceId: source.id,
+        revision: source.activeRevision,
+      },
+      jobName: 'delete',
+      logContext: { sourceId: source.id },
+      failureMessage: 'PDF deletion persisted; worker reconciliation will dispatch cleanup',
+    });
     return { id: source.id, status: 'deleting' as const };
   }
 
@@ -404,7 +402,7 @@ export class PdfService {
         OR: [{ status: 'queued' }, { dispatchNeeded: true }, { status: 'deleting' }],
       },
       orderBy: { updatedAt: 'asc' },
-      take: 100,
+      take: DISPATCH_BATCH_SIZE,
     });
 
     for (const source of sources) {
@@ -416,7 +414,7 @@ export class PdfService {
           dispatchNeeded: source.dispatchNeeded,
           OR: [
             { dispatchClaimedAt: null },
-            { dispatchClaimedAt: { lt: new Date(Date.now() - 30_000) } },
+            { dispatchClaimedAt: { lt: new Date(Date.now() - DISPATCH_CLAIM_TIMEOUT_MS) } },
           ],
         },
         data: { dispatchClaimId: claimId, dispatchClaimedAt: new Date() },
@@ -424,63 +422,58 @@ export class PdfService {
       if (!claim.count) continue;
 
       const isDelete = source.status === 'deleting';
-      let enqueued = false;
-      try {
-        await this.jobs.enqueue(
-          JOB_QUEUE_NAMES.PDF_INGESTION,
-          {
-            idempotencyKey: isDelete
-              ? `pdf-delete:${source.id}`
-              : `pdf:${source.id}:${source.requestedRevision}`,
-            sourceId: source.id,
-            revision: isDelete ? source.activeRevision : source.requestedRevision,
-          },
-          isDelete ? 'delete' : 'ingest'
-        );
-        enqueued = true;
-      } catch (error) {
-        this.logger.warn(
-          { sourceId: source.id, errorName: error instanceof Error ? error.name : 'UnknownError' },
-          'PDF queue dispatch failed; source lease will expire for retry'
-        );
-      } finally {
-        await this.prisma.pdfSource
-          .updateMany({
-            where: { id: source.id, dispatchClaimId: claimId },
-            data: {
-              dispatchClaimId: null,
-              dispatchClaimedAt: null,
-              ...(!isDelete && enqueued ? { dispatchNeeded: false } : {}),
-            },
-          })
-          .catch(() => undefined);
-      }
+      const enqueued = await enqueueBestEffort(this.jobs, this.logger, {
+        queueName: JOB_QUEUE_NAMES.PDF_INGESTION,
+        data: {
+          idempotencyKey: isDelete
+            ? `pdf-delete:${source.id}`
+            : `pdf:${source.id}:${source.requestedRevision}`,
+          sourceId: source.id,
+          revision: isDelete ? source.activeRevision : source.requestedRevision,
+        },
+        jobName: isDelete ? 'delete' : 'ingest',
+        logContext: { sourceId: source.id },
+        failureMessage: 'PDF queue dispatch failed; source lease will expire for retry',
+      });
+      await this.releaseDispatchClaim(source.id, claimId, !isDelete && enqueued);
     }
   }
 
-  private async enforceStorageQuota(userId: string, incomingBytes: number): Promise<void> {
+  private async releaseDispatchClaim(
+    sourceId: string,
+    claimId: string,
+    isDispatchComplete: boolean
+  ): Promise<void> {
+    try {
+      await this.prisma.pdfSource.updateMany({
+        where: { id: sourceId, dispatchClaimId: claimId },
+        data: {
+          dispatchClaimId: null,
+          dispatchClaimedAt: null,
+          ...(isDispatchComplete ? { dispatchNeeded: false } : {}),
+        },
+      });
+    } catch (error) {
+      this.logger.warn({ sourceId, err: error }, 'Could not release the PDF dispatch claim');
+    }
+  }
+
+  private async enforceStorageQuota(
+    userId: string,
+    incomingBytes: number,
+    limits: IPdfLimits
+  ): Promise<void> {
     const sources = await this.prisma.pdfSource.findMany({
       where: { userId, status: { in: ACTIVE_STATUSES } },
       select: { byteSize: true },
     });
-    if (sources.length >= this.config.get<number>('PDF_MAX_FILES_PER_USER', 10)) {
+    if (sources.length >= limits.maxFilesPerUser) {
       throw new ConflictException('PDF file limit reached');
     }
     const currentBytes = sources.reduce((total, source) => total + source.byteSize, 0);
-    const maximum = this.config.get<number>('PDF_MAX_STORAGE_BYTES_PER_USER', 50 * 1024 * 1024);
-    if (currentBytes + incomingBytes > maximum) {
+    if (currentBytes + incomingBytes > limits.maxStorageBytesPerUser) {
       throw new ConflictException('PDF storage limit reached');
     }
-  }
-
-  private dailyUploadQuotaKey(userId: string): string {
-    return `quota:${userId}:${new Date().toISOString().slice(0, 10)}:pdf_uploads`;
-  }
-
-  private secondsUntilUtcMidnight(): number {
-    const now = new Date();
-    const midnight = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
-    return Math.max(1, Math.ceil((midnight.getTime() + 86_400_000 - now.getTime()) / 1000));
   }
 
   private toPublicSource(source: {

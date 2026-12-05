@@ -10,6 +10,7 @@ import {
 import { PdfService } from './pdf.service.js';
 import { PrismaService } from '@/prisma/prisma.service.js';
 import { PdfStorageService } from './pdf-storage.service.js';
+import { PdfExtractionError } from './pdf-extraction.error.js';
 import { PdfTextExtractor } from './pdf-text-extractor.js';
 import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { RedisService } from '@/common/redis/redis.service.js';
@@ -253,21 +254,35 @@ describe('PdfService', () => {
   });
 
   it('maps parser failures to safe client-facing messages', async () => {
-    extractor.extract.mockRejectedValueOnce(new Error('PDF contains no extractable text'));
+    extractor.extract.mockRejectedValueOnce(
+      new PdfExtractionError('no_text', 'PDF contains no extractable text')
+    );
     await expect(upload(Buffer.from('%PDF-1'), 'scan.pdf', 'application/pdf', 'u')).rejects.toThrow(
       'Scanned PDFs are not supported yet'
     );
-    extractor.extract.mockRejectedValueOnce(new Error('PDF exceeds the extracted text limit'));
+    extractor.extract.mockRejectedValueOnce(
+      new PdfExtractionError('too_much_text', 'PDF exceeds the extracted text limit')
+    );
     await expect(
       upload(Buffer.from('%PDF-1'), 'large.pdf', 'application/pdf', 'u')
     ).rejects.toThrow('PDF contains too much extractable text');
-    extractor.extract.mockRejectedValueOnce(new Error('PDF exceeds the 100 page limit'));
+    extractor.extract.mockRejectedValueOnce(
+      new PdfExtractionError('too_many_pages', 'PDF exceeds the 100 page limit')
+    );
     await expect(upload(Buffer.from('%PDF-1'), 'many.pdf', 'application/pdf', 'u')).rejects.toThrow(
       'PDF exceeds the 100 page limit'
     );
-    extractor.extract.mockRejectedValueOnce(new Error('PDF page limit must be a positive integer'));
+    extractor.extract.mockRejectedValueOnce(
+      new PdfExtractionError('invalid_page_limit', 'PDF page limit must be a positive integer')
+    );
     await expect(upload(Buffer.from('%PDF-1'), 'many.pdf', 'application/pdf', 'u')).rejects.toThrow(
       'PDF page limit must be a positive integer'
+    );
+    extractor.extract.mockRejectedValueOnce(
+      new PdfExtractionError('unparseable', 'PDF could not be parsed')
+    );
+    await expect(upload(Buffer.from('%PDF-1'), 'bad.pdf', 'application/pdf', 'u')).rejects.toThrow(
+      'PDF could not be parsed. Check that the file is a valid, unencrypted PDF.'
     );
     extractor.extract.mockRejectedValueOnce(new Error('corrupt internals'));
     await expect(upload(Buffer.from('%PDF-1'), 'bad.pdf', 'application/pdf', 'u')).rejects.toThrow(

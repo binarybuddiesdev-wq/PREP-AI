@@ -56,7 +56,8 @@ describe('Razorpay refund persistence and idempotency', () => {
       database!.mongo,
       database!.postgresProvider,
       provider,
-      {} as never
+      {} as never,
+      { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never
     );
 
     try {
@@ -102,7 +103,8 @@ describe('Razorpay refund persistence and idempotency', () => {
       database!.mongo,
       database!.postgresProvider,
       provider,
-      {} as never
+      {} as never,
+      { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never
     );
 
     await database!.postgresProvider.withTenantContext(userId, async (tx) => {
@@ -190,7 +192,8 @@ describe('Razorpay refund persistence and idempotency', () => {
       database!.mongo,
       database!.postgresProvider,
       provider,
-      {} as never
+      {} as never,
+      { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never
     );
 
     await database!.postgresProvider.withTenantContext(userId, (tx) =>

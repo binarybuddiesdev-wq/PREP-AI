@@ -1,11 +1,5 @@
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
   Body,
   Controller,
@@ -44,19 +38,15 @@ import {
 
 @ApiTags(ApiTagsEnum.TOPICS)
 @Controller(ApiRoutes.TOPICS)
+@ApiBearerAuth()
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class TopicController {
   constructor(private readonly topicService: TopicService) {}
 
-  @ApiBearerAuth()
   @Post()
   @HttpCode(201)
   @Roles('ADMIN')
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: false,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey({ required: false })
   @ApiOperation({ summary: ApiOperationEnum.TOPIC_CREATE })
   @ApiResponse(CreateTopicResponse)
   async createTopic(
@@ -71,7 +61,6 @@ export class TopicController {
     return { message: CREATE_TOPIC_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Get()
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.TOPIC_GET_ALL })
@@ -81,7 +70,6 @@ export class TopicController {
     return { message: GET_TOPICS_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Get(':slug')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.TOPIC_GET_BY_SLUG })
@@ -92,7 +80,6 @@ export class TopicController {
     return { message: GET_TOPIC_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Patch(':id')
   @HttpCode(200)
   @Roles('ADMIN')
@@ -104,7 +91,6 @@ export class TopicController {
     return { message: UPDATE_TOPIC_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Delete(':id')
   @HttpCode(200)
   @Roles('ADMIN')

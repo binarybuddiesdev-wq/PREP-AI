@@ -1,11 +1,5 @@
-import {
-  ApiBearerAuth,
-  ApiHeader,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
   Body,
   Controller,
@@ -44,19 +38,15 @@ import {
 
 @ApiTags(ApiTagsEnum.QUESTIONS)
 @Controller(ApiRoutes.QUESTIONS)
+@ApiBearerAuth()
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class QuestionController {
   constructor(private readonly questionService: QuestionService) {}
 
-  @ApiBearerAuth()
   @Post()
   @HttpCode(201)
   @Roles('ADMIN')
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: false,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey({ required: false })
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_CREATE })
   @ApiResponse(CreateQuestionResponse)
   async createQuestion(
@@ -71,7 +61,6 @@ export class QuestionController {
     return { message: CREATE_QUESTION_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Get()
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_GET_ALL })
@@ -81,7 +70,6 @@ export class QuestionController {
     return { message: GET_QUESTIONS_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Get(':id')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_GET_BY_ID })
@@ -92,7 +80,6 @@ export class QuestionController {
     return { message: GET_QUESTION_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Patch(':id')
   @HttpCode(200)
   @Roles('ADMIN')
@@ -104,7 +91,6 @@ export class QuestionController {
     return { message: UPDATE_QUESTION_SUCCESS, data };
   }
 
-  @ApiBearerAuth()
   @Delete(':id')
   @HttpCode(200)
   @Roles('ADMIN')

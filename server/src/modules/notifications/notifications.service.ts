@@ -14,6 +14,7 @@ import { PrismaService } from '@/prisma/prisma.service.js';
 import { createUnsubscribeToken, verifyUnsubscribeToken } from './email-unsubscribe-token.js';
 import { getLocalReminderDate, isReminderDue } from './email-reminder.schedule.js';
 import type { EmailReminderJob } from './email.types.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
 
 @Injectable()
 export class NotificationsService {
@@ -169,7 +170,7 @@ export class NotificationsService {
         },
       });
     } catch (error) {
-      if (!isUniqueConstraintError(error)) throw error;
+      if (!isUniqueViolation(error)) throw error;
       const existing = await this.prisma.inAppNotification.findFirst({
         where: { userId, idempotencyKey },
         select: { id: true },
@@ -275,10 +276,6 @@ export class NotificationsService {
     const token = createUnsubscribeToken(userId, secret);
     return `${baseUrl.replace(/\/$/, '')}/api/v1/notifications/unsubscribe?token=${encodeURIComponent(token)}`;
   }
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
 
 function escapeHtml(value: string): string {

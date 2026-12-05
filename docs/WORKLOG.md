@@ -1470,3 +1470,27 @@ session`, then passed after the label correction. TheoryFeedback passes
   header support, and a configurable practice question-count field.
 - Verification: focused server and UI tests pass. Full stack quality gates and
   the architecture review remain to be run.
+
+## 2026-12-05 - Server code review follow-up: shared helpers and cleanup
+
+- Fixed the server-side items from the manual review. Extracted shared helpers
+  into `common/` (`isUniqueViolation`, `getErrorName`, UTC-day, quota keys,
+  `requireUserRole`, PDF limits, `enqueueBestEffort`, `assertSameIdempotentRequest`,
+  `requirePostgresClient`, `acquireUserAdvisoryLock`) and used them in the
+  theory, coding, PDF, payments, topic, question, notifications, study-chat and
+  audit modules. Replaced error-message string matching in the PDF flow with a
+  typed `PdfExtractionError`. Split long theory methods and named magic numbers.
+- Added `@ApiIdempotencyKey()` and class-level `@ApiBearerAuth()` to remove
+  repeated controller decorators. Payments now uses the Pino logger, a
+  `runWithUserLock` helper, shared subscription filters and a typed audit-client
+  adapter instead of `as never` casts. No API contract, status code or Redis
+  key format changed.
+- Verification: lint (0 errors), format check, server build, 1212 tests and
+  coverage (above 90%) pass.
+- Still open from the review: payments remote Razorpay calls inside
+  advisory-lock transactions and the non-atomic Mongo write in the entitlement
+  projection (needs a design decision), splitting `payments.service.ts`,
+  `user.service.ts` and `clerk-auth.guard.ts` cleanups, remaining Nest `Logger`
+  classes, all UI items (shared formatters, `CodingProblemWorkspace` split,
+  `useTheoryPracticeSession` reducer), theory quota 403 vs 409/429 decision,
+  and `server/CLAUDE.md` drift (RLS is enabled, payments exist).

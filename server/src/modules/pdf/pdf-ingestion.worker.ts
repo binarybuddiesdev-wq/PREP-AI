@@ -9,6 +9,7 @@ import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { PdfService } from './pdf.service.js';
 import { PdfIndexingService } from './pdf-indexing.service.js';
 import type { IPdfIngestionJobData } from './pdf-ingestion.types.js';
+import { getErrorName } from '@/common/utils/error-name.js';
 
 @Injectable()
 export class PdfIngestionWorker implements OnModuleInit, OnModuleDestroy {
@@ -116,7 +117,7 @@ export class PdfIngestionWorker implements OnModuleInit, OnModuleDestroy {
             this.logger.warn(
               {
                 sourceId: job.data.sourceId,
-                errorName: error instanceof Error ? error.name : 'UnknownError',
+                errorName: getErrorName(error),
               },
               'Failed PDF job reconciliation will retry'
             );
@@ -124,16 +125,13 @@ export class PdfIngestionWorker implements OnModuleInit, OnModuleDestroy {
         }
         await job.remove().catch((error) => {
           this.logger.warn(
-            { jobId: job.id, errorName: error instanceof Error ? error.name : 'UnknownError' },
+            { jobId: job.id, errorName: getErrorName(error) },
             'Could not remove reconciled PDF job'
           );
         });
       }
     } catch (error) {
-      this.logger.warn(
-        { errorName: error instanceof Error ? error.name : 'UnknownError' },
-        'PDF queue reconciliation failed'
-      );
+      this.logger.warn({ errorName: getErrorName(error) }, 'PDF queue reconciliation failed');
     }
   }
 }

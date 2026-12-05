@@ -2,3 +2,10 @@ export { getTheoryLimits, getCodingLimits, isPremiumUser } from './role-limits.j
 export { getLocalTestModeStatus, isLocalTestModeRequested } from './local-test-mode.js';
 export type { ILocalTestModeStatus } from './local-test-mode.js';
 export type { RoleLimits, CodingLimits } from './role-limits.js';
+export { isUniqueViolation } from './prisma-errors.js';
+export { getUtcDay, getSecondsUntilUtcMidnight } from './utc-day.js';
+export { getErrorName } from './error-name.js';
+export * from './quota-keys.js';
+export { requireUserRole } from './require-user-role.js';
+export { getPdfLimits, PDF_LIMIT_DEFAULTS } from './pdf-limits.js';
+export type { IPdfLimits } from './pdf-limits.js';

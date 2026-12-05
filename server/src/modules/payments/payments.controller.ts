@@ -1,4 +1,5 @@
-import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
   Body,
   Controller,
@@ -32,11 +33,7 @@ export class PaymentsController {
   @ApiBearerAuth()
   @Post('subscriptions')
   @HttpCode(HttpStatus.CREATED)
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    schema: { type: 'string', maxLength: 200 },
-  })
+  @ApiIdempotencyKey({ maxLength: 200 })
   @ApiOperation({ summary: ApiOperationEnum.PAYMENT_START_SUBSCRIPTION })
   async createSubscription(
     @Body(new ZodValidationPipe(createSubscriptionSchema)) body: unknown,

@@ -22,12 +22,21 @@ import { RedisService } from '@/common/redis/redis.service.js';
 import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { JOB_QUEUE_NAMES } from '@/common/jobs/job-queue.constants.js';
 import {
+  assertSameIdempotentRequest,
   createIdempotencyOperationId,
-  createIdempotencyRequestFingerprint,
+  getErrorName,
   getLocalTestModeStatus,
+  getSecondsUntilUtcMidnight,
   getTheoryLimits,
+  getUtcDay,
+  isUniqueViolation,
   requireIdempotencyKey,
+  requireUserRole,
+  theorySessionQuotaKey,
 } from '@/common/index.js';
+import { enqueueBestEffort } from '@/common/jobs/enqueue-best-effort.js';
+import { requirePostgresClient } from '@/prisma/postgres-availability.js';
+import type { TheoryAnswer, TheorySession } from '@/generated/postgresql-client/index.js';
 import { createTheoryAnswerId } from './theory-idempotency.js';
 import {
   THEORY_DAILY_LIMIT_REACHED,
@@ -38,12 +47,26 @@ import {
   THEORY_MODE_NOT_SUPPORTED,
   THEORY_DATABASE_UNAVAILABLE,
   THEORY_AI_TOKEN_BUDGET_REACHED,
-  IDEMPOTENCY_KEY_REUSED,
   THEORY_ANSWER_EVALUATION_IN_PROGRESS,
 } from '@/common/constants/api.constants.js';
 import { TOPIC_NOT_FOUND } from '@/common/schemas/topics/topics.response.schema.js';
 import { QuestionAssignmentService } from '@/modules/question-bank/question-assignment.service.js';
 import { QuestionBankReplenishmentService } from '@/modules/question-bank/question-bank-replenishment.service.js';
+
+const MIN_PDF_STUDY_SOURCES = 1;
+const MAX_PDF_STUDY_SOURCES = 5;
+const WEAK_TOPIC_SCORE_THRESHOLD = 7;
+const DEFAULT_HISTORY_PAGE_SIZE = 20;
+const DEFAULT_SCORE_TREND_LIMIT = 7;
+
+interface ITopicScoreSummary {
+  topicId: string;
+  averageScore: number;
+  sessionsCount: number;
+  lastPracticed: Date;
+}
+
+const roundToOneDecimal = (value: number): number => Math.round(value * 10) / 10;
 
 @Injectable()
 export class TheoryService {
@@ -59,25 +82,19 @@ export class TheoryService {
   ) {}
 
   async getStats(userId: string, localTestMode = false) {
-    const user = await this.prisma.user.findUnique({
-      where: { clerkUserId: userId },
-      select: { role: true },
-    });
-    if (!user) throw new NotFoundException('User not found');
-
-    const utcDay = new Date().toISOString().slice(0, 10);
-    const quotaKey = `quota:${userId}:${utcDay}:theory_sessions${localTestMode ? ':local-test' : ''}`;
+    const role = await requireUserRole(this.prisma, userId);
+    const quotaKey = theorySessionQuotaKey(userId, getUtcDay(), localTestMode);
     let used: number;
     try {
       used = await this.redis.getQuotaUsage(quotaKey);
     } catch (error: unknown) {
-      this.logger.warn({ userId, error }, 'Could not load theory session quota usage');
+      this.logger.warn({ userId, err: error }, 'Could not load theory session quota usage');
       throw new ServiceUnavailableException('Practice usage is temporarily unavailable', {
         cause: error,
       });
     }
 
-    const limits = getTheoryLimits(user.role, this.config, localTestMode);
+    const limits = getTheoryLimits(role, this.config, localTestMode);
     return {
       dailySessions: { used, limit: limits.dailySessions },
       questionsPerSession: limits.questionsPerSession,
@@ -103,21 +120,21 @@ export class TheoryService {
     if (mode !== 'pdf' && pdfIds !== undefined) {
       throw new BadRequestException('PDF source IDs are only supported in PDF study mode');
     }
-    if (mode === 'pdf' && (!pdfIds || pdfIds.length < 1 || pdfIds.length > 5)) {
+    if (
+      mode === 'pdf' &&
+      (!pdfIds || pdfIds.length < MIN_PDF_STUDY_SOURCES || pdfIds.length > MAX_PDF_STUDY_SOURCES)
+    ) {
       throw new BadRequestException('Select between one and five PDFs for study mode');
     }
 
-    const pg = this.postgres.client_;
-    if (!pg) {
-      throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
-    }
+    this.database();
 
     const sessionId = createIdempotencyOperationId(
       userId,
       'theory-session',
       validatedIdempotencyKey
     );
-    const requestFingerprint = this.createSessionFingerprint({
+    const requestedFingerprintFields = this.toSessionFingerprintFields({
       mode,
       difficulty,
       totalQuestions,
@@ -128,20 +145,20 @@ export class TheoryService {
       this.postgres.withTenantContext(userId, (transaction) =>
         transaction.theorySession.findFirst({ where: { id: sessionId, userId } })
       );
+    const replayExistingSession = (existing: TheorySession) => {
+      assertSameIdempotentRequest(
+        'theory-session',
+        this.toSessionFingerprintFields(existing),
+        requestedFingerprintFields
+      );
+      return existing;
+    };
 
     const existingSession = await findExistingSession();
-    if (existingSession) return this.replaySession(existingSession, requestFingerprint);
+    if (existingSession) return replayExistingSession(existingSession);
 
-    const user = await this.prisma.user.findUnique({
-      where: { clerkUserId: userId },
-      select: { role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const limits = getTheoryLimits(user.role, this.config, localTestMode);
+    const role = await requireUserRole(this.prisma, userId);
+    const limits = getTheoryLimits(role, this.config, localTestMode);
 
     if (totalQuestions > limits.questionsPerSession) {
       throw new BadRequestException(THEORY_QUESTIONS_LIMIT_EXCEEDED);
@@ -166,39 +183,22 @@ export class TheoryService {
       }
     }
 
-    const now = new Date();
-    const utcDay = now.toISOString().slice(0, 10);
-    const today = new Date(`${utcDay}T00:00:00.000Z`);
-    const secondsUntilUtcMidnight = Math.max(
-      1,
-      Math.ceil((today.getTime() + 86_400_000 - now.getTime()) / 1000)
-    );
-    const quotaKey = `quota:${userId}:${utcDay}:theory_sessions${localTestMode ? ':local-test' : ''}`;
+    const quotaKey = theorySessionQuotaKey(userId, getUtcDay(), localTestMode);
+    let isQuotaReserved: boolean;
     try {
-      const quota = await this.redis.reserveQuota(
-        quotaKey,
-        limits.dailySessions,
-        secondsUntilUtcMidnight
-      );
-      if (!quota.allowed) {
-        const concurrentSession = await findExistingSession();
-        if (concurrentSession) return this.replaySession(concurrentSession, requestFingerprint);
-        throw new ForbiddenException(THEORY_DAILY_LIMIT_REACHED);
-      }
+      isQuotaReserved = await this.reserveDailySessionQuota(quotaKey, limits.dailySessions);
     } catch (error: unknown) {
-      if (error instanceof ForbiddenException) throw error;
       const concurrentSession = await findExistingSession();
-      if (concurrentSession) return this.replaySession(concurrentSession, requestFingerprint);
-      this.logger.warn(
-        { error: error instanceof Error ? error.message : String(error) },
-        'Redis daily quota unavailable; refusing session start to protect the limit'
-      );
-      throw new ServiceUnavailableException('Session quota service is temporarily unavailable', {
-        cause: error,
-      });
+      if (concurrentSession) return replayExistingSession(concurrentSession);
+      throw error;
+    }
+    if (!isQuotaReserved) {
+      const concurrentSession = await findExistingSession();
+      if (concurrentSession) return replayExistingSession(concurrentSession);
+      throw new ForbiddenException(THEORY_DAILY_LIMIT_REACHED);
     }
 
-    let session: Awaited<ReturnType<typeof pg.theorySession.create>>;
+    let session: TheorySession;
     try {
       session = await this.postgres.withTenantContext(userId, (transaction) =>
         transaction.theorySession.create({
@@ -223,17 +223,10 @@ export class TheoryService {
         })
       );
     } catch (error: unknown) {
-      try {
-        await this.redis.releaseQuota(quotaKey);
-      } catch (releaseError: unknown) {
-        this.logger.warn(
-          { error: releaseError instanceof Error ? releaseError.message : String(releaseError) },
-          'Could not release reserved theory session quota'
-        );
-      }
-      if (this.isUniqueViolation(error)) {
+      await this.releaseDailySessionQuota(quotaKey);
+      if (isUniqueViolation(error)) {
         const concurrentSession = await findExistingSession();
-        if (concurrentSession) return this.replaySession(concurrentSession, requestFingerprint);
+        if (concurrentSession) return replayExistingSession(concurrentSession);
       }
       throw error;
     }
@@ -241,65 +234,68 @@ export class TheoryService {
     this.logger.info({ sessionId: session.id, userId, mode, difficulty }, 'Theory session started');
 
     if (mode === 'pdf') {
-      try {
-        await this.jobs.enqueue(
-          JOB_QUEUE_NAMES.PDF_QUESTION_GENERATION,
-          { idempotencyKey: `pdf-study:${session.id}`, sessionId: session.id },
-          'generate'
-        );
-      } catch (error) {
-        this.logger.warn(
-          {
-            sessionId: session.id,
-            errorName: error instanceof Error ? error.name : 'UnknownError',
-          },
-          'PDF study session persisted as queued; worker reconciliation will dispatch it'
-        );
-      }
+      await enqueueBestEffort(this.jobs, this.logger, {
+        queueName: JOB_QUEUE_NAMES.PDF_QUESTION_GENERATION,
+        data: { idempotencyKey: `pdf-study:${session.id}`, sessionId: session.id },
+        jobName: 'generate',
+        logContext: { sessionId: session.id },
+        failureMessage:
+          'PDF study session persisted as queued; worker reconciliation will dispatch it',
+      });
     }
 
     return session;
   }
 
-  private createSessionFingerprint(input: {
+  private async reserveDailySessionQuota(quotaKey: string, dailyLimit: number): Promise<boolean> {
+    try {
+      const quota = await this.redis.reserveQuota(
+        quotaKey,
+        dailyLimit,
+        getSecondsUntilUtcMidnight()
+      );
+      return quota.allowed;
+    } catch (error: unknown) {
+      this.logger.warn(
+        { err: error },
+        'Redis daily quota unavailable; refusing session start to protect the limit'
+      );
+      throw new ServiceUnavailableException('Session quota service is temporarily unavailable', {
+        cause: error,
+      });
+    }
+  }
+
+  private async releaseDailySessionQuota(quotaKey: string): Promise<void> {
+    try {
+      await this.redis.releaseQuota(quotaKey);
+    } catch (error: unknown) {
+      this.logger.warn({ err: error }, 'Could not release reserved theory session quota');
+    }
+  }
+
+  private toSessionFingerprintFields(session: {
     mode: string;
     difficulty: string;
     totalQuestions: number;
     topicId: string | null;
     pdfIds: string[];
-  }): string {
-    return createIdempotencyRequestFingerprint('theory-session', input);
-  }
-
-  private replaySession<
-    T extends {
-      mode: string;
-      difficulty: string;
-      totalQuestions: number;
-      topicId: string | null;
-      pdfIds: string[];
-    },
-  >(session: T, requestFingerprint: string): T {
-    const persistedFingerprint = this.createSessionFingerprint({
+  }) {
+    return {
       mode: session.mode,
       difficulty: session.difficulty,
       totalQuestions: session.totalQuestions,
       topicId: session.topicId,
       pdfIds: session.pdfIds,
-    });
-    if (persistedFingerprint !== requestFingerprint) {
-      throw new ConflictException(IDEMPOTENCY_KEY_REUSED);
-    }
-    return session;
+    };
   }
 
-  private isUniqueViolation(error: unknown): boolean {
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+  private database(): void {
+    requirePostgresClient(this.postgres, THEORY_DATABASE_UNAVAILABLE);
   }
 
   async getSessionQuestions(sessionId: string, userId: string, dto: GetSessionQuestionsDto) {
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
 
     const session = await this.postgres.withTenantContext(userId, (transaction) =>
       transaction.theorySession.findFirst({ where: { id: sessionId, userId } })
@@ -307,117 +303,131 @@ export class TheoryService {
     if (!session) throw new NotFoundException(THEORY_SESSION_NOT_FOUND);
 
     const limit = dto.limit ?? session.totalQuestions;
-
-    let questions;
-
-    if (session.mode === 'pdf') {
-      if (session.pdfGenerationStatus === 'queued' || session.pdfGenerationStatus === 'running') {
-        throw new ConflictException('PDF study questions are still being generated');
-      }
-      if (session.pdfGenerationStatus === 'failed') {
-        if (session.pdfGenerationError === 'daily_ai_token_budget_exceeded') {
-          throw new ServiceUnavailableException(THEORY_AI_TOKEN_BUDGET_REACHED);
-        }
-        if (session.pdfGenerationError === 'unsafe_source_content') {
-          throw new ServiceUnavailableException(
-            'PDF content could not be safely used to generate questions'
-          );
-        }
-        throw new ServiceUnavailableException('PDF study questions could not be generated');
-      }
-      questions = Array.isArray(session.pdfQuestions) ? session.pdfQuestions.slice(0, limit) : [];
-    } else if (session.mode === 'topic') {
-      if (!session.topicId) throw new BadRequestException(THEORY_TOPIC_ID_REQUIRED);
-      const candidates = await this.prisma.question.findMany({
-        where: {
-          topicId: session.topicId,
-          difficulty: session.difficulty,
-        },
-        select: { id: true },
-      });
-      let assignedIds = candidates.map(({ id }) => id);
-      if (this.questionAssignment) {
-        assignedIds = await this.questionAssignment.assignTheoryQuestions(
-          userId,
-          sessionId,
-          `${session.topicId}:${session.difficulty}`,
-          assignedIds,
-          limit
-        );
-      } else {
-        assignedIds = assignedIds.slice(0, limit);
-      }
-      const topic = await this.prisma.topic.findUnique({
-        where: { id: session.topicId },
-        select: { slug: true },
-      });
-      if (topic && this.questionBank) {
-        await this.questionBank
-          .request({ kind: 'theory', topic: topic.slug, difficulty: session.difficulty })
-          .catch((error: unknown) =>
-            this.logger.warn(
-              { sessionId, errorName: error instanceof Error ? error.name : 'UnknownError' },
-              'Could not queue theory question refill'
-            )
-          );
-      }
-      const selected = assignedIds.length
-        ? await this.prisma.question.findMany({
-            where: { id: { in: assignedIds } },
-            select: {
-              id: true,
-              question: true,
-              topicId: true,
-              difficulty: true,
-            },
-          })
-        : [];
-      const selectedById = new Map(selected.map((question) => [question.id, question]));
-      questions = assignedIds.flatMap((id) =>
-        selectedById.has(id) ? [selectedById.get(id)!] : []
-      );
-    } else if (session.mode === 'weak') {
-      const weakTopicIds = await this.getWeakTopicIds(userId);
-      const candidates = await this.prisma.question.findMany({
-        where: {
-          ...(weakTopicIds.length > 0 ? { topicId: { in: weakTopicIds } } : {}),
-          difficulty: session.difficulty,
-        },
-        select: { id: true },
-      });
-      let assignedIds = candidates.map(({ id }) => id);
-      if (this.questionAssignment) {
-        assignedIds = await this.questionAssignment.assignTheoryQuestions(
-          userId,
-          sessionId,
-          `weak:${session.difficulty}`,
-          assignedIds,
-          limit
-        );
-      } else {
-        assignedIds = assignedIds.slice(0, limit);
-      }
-      const selected = assignedIds.length
-        ? await this.prisma.question.findMany({
-            where: { id: { in: assignedIds } },
-            select: {
-              id: true,
-              question: true,
-              topicId: true,
-              difficulty: true,
-            },
-          })
-        : [];
-      const selectedById = new Map(selected.map((question) => [question.id, question]));
-      questions = assignedIds.flatMap((id) =>
-        selectedById.has(id) ? [selectedById.get(id)!] : []
-      );
-    } else {
-      throw new BadRequestException(THEORY_MODE_NOT_SUPPORTED);
-    }
+    const questions = await this.loadQuestionsForSession(session, userId, limit);
 
     this.logger.info({ sessionId, count: questions.length }, 'Session questions fetched');
     return questions;
+  }
+
+  private loadQuestionsForSession(session: TheorySession, userId: string, limit: number) {
+    switch (session.mode) {
+      case 'pdf':
+        return this.loadPdfQuestions(session, limit);
+      case 'topic':
+        return this.loadTopicQuestions(session, userId, limit);
+      case 'weak':
+        return this.loadWeakQuestions(session, userId, limit);
+      default:
+        throw new BadRequestException(THEORY_MODE_NOT_SUPPORTED);
+    }
+  }
+
+  private loadPdfQuestions(session: TheorySession, limit: number): unknown[] {
+    if (session.pdfGenerationStatus === 'queued' || session.pdfGenerationStatus === 'running') {
+      throw new ConflictException('PDF study questions are still being generated');
+    }
+    if (session.pdfGenerationStatus === 'failed') {
+      throw new ServiceUnavailableException(this.describePdfGenerationFailure(session));
+    }
+    return Array.isArray(session.pdfQuestions) ? session.pdfQuestions.slice(0, limit) : [];
+  }
+
+  private describePdfGenerationFailure(session: TheorySession): string {
+    if (session.pdfGenerationError === 'daily_ai_token_budget_exceeded') {
+      return THEORY_AI_TOKEN_BUDGET_REACHED;
+    }
+    if (session.pdfGenerationError === 'unsafe_source_content') {
+      return 'PDF content could not be safely used to generate questions';
+    }
+    return 'PDF study questions could not be generated';
+  }
+
+  private async loadTopicQuestions(session: TheorySession, userId: string, limit: number) {
+    if (!session.topicId) throw new BadRequestException(THEORY_TOPIC_ID_REQUIRED);
+    const candidates = await this.prisma.question.findMany({
+      where: { topicId: session.topicId, difficulty: session.difficulty },
+      select: { id: true },
+    });
+    const assignedIds = await this.assignQuestionIds(
+      userId,
+      session.id,
+      `${session.topicId}:${session.difficulty}`,
+      candidates.map(({ id }) => id),
+      limit
+    );
+    await this.requestTopicQuestionRefill(session);
+    return this.loadQuestionsInAssignedOrder(assignedIds);
+  }
+
+  private async loadWeakQuestions(session: TheorySession, userId: string, limit: number) {
+    const weakTopicIds = await this.getWeakTopicIds(userId);
+    const candidates = await this.prisma.question.findMany({
+      where: {
+        ...(weakTopicIds.length > 0 ? { topicId: { in: weakTopicIds } } : {}),
+        difficulty: session.difficulty,
+      },
+      select: { id: true },
+    });
+    const assignedIds = await this.assignQuestionIds(
+      userId,
+      session.id,
+      `weak:${session.difficulty}`,
+      candidates.map(({ id }) => id),
+      limit
+    );
+    return this.loadQuestionsInAssignedOrder(assignedIds);
+  }
+
+  private assignQuestionIds(
+    userId: string,
+    sessionId: string,
+    assignmentScope: string,
+    candidateIds: string[],
+    limit: number
+  ): Promise<string[]> {
+    return this.questionAssignment
+      ? this.questionAssignment.assignTheoryQuestions(
+          userId,
+          sessionId,
+          assignmentScope,
+          candidateIds,
+          limit
+        )
+      : Promise.resolve(candidateIds.slice(0, limit));
+  }
+
+  private async requestTopicQuestionRefill(session: TheorySession): Promise<void> {
+    if (!this.questionBank || !session.topicId) return;
+    const topic = await this.prisma.topic.findUnique({
+      where: { id: session.topicId },
+      select: { slug: true },
+    });
+    if (!topic) return;
+    try {
+      await this.questionBank.request({
+        kind: 'theory',
+        topic: topic.slug,
+        difficulty: session.difficulty,
+      });
+    } catch (error: unknown) {
+      this.logger.warn(
+        { sessionId: session.id, errorName: getErrorName(error) },
+        'Could not queue theory question refill'
+      );
+    }
+  }
+
+  private async loadQuestionsInAssignedOrder(assignedIds: string[]) {
+    if (assignedIds.length === 0) return [];
+    const selected = await this.prisma.question.findMany({
+      where: { id: { in: assignedIds } },
+      select: { id: true, question: true, topicId: true, difficulty: true },
+    });
+    const selectedById = new Map(selected.map((question) => [question.id, question]));
+    return assignedIds.flatMap((id) => {
+      const question = selectedById.get(id);
+      return question ? [question] : [];
+    });
   }
 
   async submitAnswer(
@@ -427,31 +437,27 @@ export class TheoryService {
     idempotencyKey: string
   ) {
     requireIdempotencyKey(idempotencyKey);
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
     const answerId = createTheoryAnswerId(sessionId, idempotencyKey);
-    const fingerprint = createIdempotencyRequestFingerprint(`theory-answer:${sessionId}`, {
+    const fingerprintScope = `theory-answer:${sessionId}`;
+    const requestedFingerprintFields = {
       questionId: dto.questionId ?? null,
       questionText: dto.questionText,
       userAnswer: dto.userAnswer,
       timeTaken: dto.timeTaken ?? null,
-    });
-    const assertSameRequest = (answer: {
-      questionId: string | null;
-      questionText: string;
-      userAnswer: string;
-      timeTaken: number | null;
-    }) => {
-      const persistedFingerprint = createIdempotencyRequestFingerprint(
-        `theory-answer:${sessionId}`,
+    };
+    const replayAnswer = (existing: TheoryAnswer) => {
+      assertSameIdempotentRequest(
+        fingerprintScope,
         {
-          questionId: answer.questionId,
-          questionText: answer.questionText,
-          userAnswer: answer.userAnswer,
-          timeTaken: answer.timeTaken,
-        }
+          questionId: existing.questionId,
+          questionText: existing.questionText,
+          userAnswer: existing.userAnswer,
+          timeTaken: existing.timeTaken,
+        },
+        requestedFingerprintFields
       );
-      if (persistedFingerprint !== fingerprint) throw new ConflictException(IDEMPOTENCY_KEY_REUSED);
+      return existing;
     };
 
     const { session, existingAnswer } = await this.postgres.withTenantContext(
@@ -468,24 +474,18 @@ export class TheoryService {
       }
     );
     if (!session) throw new NotFoundException(THEORY_SESSION_NOT_FOUND);
-    if (existingAnswer) {
-      assertSameRequest(existingAnswer);
-      return existingAnswer;
-    }
+    if (existingAnswer) return replayAnswer(existingAnswer);
     if (session.status === 'completed')
       throw new ConflictException(THEORY_SESSION_ALREADY_COMPLETED);
     if (session.questionsAnswered >= session.totalQuestions) {
       throw new ConflictException(THEORY_QUESTIONS_LIMIT_EXCEEDED);
     }
 
-    let answer: Awaited<ReturnType<typeof pg.theoryAnswer.create>>;
+    let answer: TheoryAnswer;
     try {
       answer = await this.postgres.withTenantContext(userId, async (tx) => {
         const replay = await tx.theoryAnswer.findFirst({ where: { id: answerId, sessionId } });
-        if (replay) {
-          assertSameRequest(replay);
-          return replay;
-        }
+        if (replay) return replayAnswer(replay);
 
         const slot = await tx.theorySession.updateMany({
           where: {
@@ -513,38 +513,29 @@ export class TheoryService {
         });
       });
     } catch (error: unknown) {
-      if ((error as { code?: string })?.code === 'P2002') {
+      if (isUniqueViolation(error)) {
         const replay = await this.postgres.withTenantContext(userId, (transaction) =>
           transaction.theoryAnswer.findFirst({ where: { id: answerId, sessionId } })
         );
-        if (replay) {
-          assertSameRequest(replay);
-          return replay;
-        }
+        if (replay) return replayAnswer(replay);
       }
       throw error;
     }
 
-    try {
-      await this.jobs.enqueue(
-        JOB_QUEUE_NAMES.THEORY_EVALUATION,
-        { idempotencyKey: answer.id, answerId: answer.id },
-        'evaluate'
-      );
-    } catch (error: unknown) {
-      this.logger.warn(
-        { answerId: answer.id, err: error },
-        'Theory answer persisted; worker will redispatch the queued evaluation'
-      );
-    }
+    await enqueueBestEffort(this.jobs, this.logger, {
+      queueName: JOB_QUEUE_NAMES.THEORY_EVALUATION,
+      data: { idempotencyKey: answer.id, answerId: answer.id },
+      jobName: 'evaluate',
+      logContext: { answerId: answer.id },
+      failureMessage: 'Theory answer persisted; worker will redispatch the queued evaluation',
+    });
 
     this.logger.info({ sessionId, answerId: answer.id }, 'Theory answer submitted');
     return answer;
   }
 
   async getAnswerEvaluation(sessionId: string, answerId: string, userId: string) {
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
 
     return this.postgres.withTenantContext(userId, async (transaction) => {
       const session = await transaction.theorySession.findFirst({
@@ -560,8 +551,7 @@ export class TheoryService {
   }
 
   async completeSession(sessionId: string, userId: string) {
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
 
     const updated = await this.postgres.withTenantContext(userId, async (transaction) => {
       const session = await transaction.theorySession.findFirst({
@@ -623,8 +613,7 @@ export class TheoryService {
   }
 
   async getSessionDetail(sessionId: string, userId: string) {
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
 
     return this.postgres.withTenantContext(userId, async (transaction) => {
       const session = await transaction.theorySession.findFirst({
@@ -637,11 +626,10 @@ export class TheoryService {
   }
 
   async getSessionHistory(userId: string, dto: GetSessionHistoryDto) {
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
 
     const page = dto.page ?? 1;
-    const limit = dto.limit ?? 20;
+    const limit = dto.limit ?? DEFAULT_HISTORY_PAGE_SIZE;
     const skip = (page - 1) * limit;
 
     const [sessions, total] = await this.postgres.withTenantContext(userId, (transaction) =>
@@ -661,57 +649,35 @@ export class TheoryService {
   }
 
   async getWeakAreas(userId: string) {
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
 
-    const completedSessions = await this.postgres.withTenantContext(userId, (transaction) =>
-      transaction.theorySession.findMany({
-        where: { userId, status: 'completed', topicId: { not: null } },
-      })
-    );
+    const weakSummaries = (await this.summarizeTopicScores(userId)).filter(isWeakTopic);
+    const topics = weakSummaries.length
+      ? await this.prisma.topic.findMany({
+          where: { id: { in: weakSummaries.map(({ topicId }) => topicId) } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const topicNameById = new Map(topics.map((topic) => [topic.id, topic.name]));
 
-    const topicMap = new Map<string, { scores: number[]; lastPracticed: Date }>();
-    for (const s of completedSessions) {
-      if (!s.topicId) continue;
-      const existing = topicMap.get(s.topicId) || { scores: [], lastPracticed: s.startedAt };
-      existing.scores.push(s.avgScore);
-      if (s.startedAt > existing.lastPracticed) existing.lastPracticed = s.startedAt;
-      topicMap.set(s.topicId, existing);
-    }
-
-    const weakAreas: {
-      topicId: string;
-      topicName: string;
-      avgScore: number;
-      sessionsCount: number;
-      lastPracticed: Date | null;
-    }[] = [];
-
-    for (const [topicId, data] of topicMap) {
-      const avg = data.scores.reduce((a, b) => a + b, 0) / data.scores.length;
-      if (avg < 7) {
-        const topic = await this.prisma.topic.findUnique({ where: { id: topicId } });
-        weakAreas.push({
-          topicId,
-          topicName: topic?.name ?? 'Unknown Topic',
-          avgScore: Math.round(avg * 10) / 10,
-          sessionsCount: data.scores.length,
-          lastPracticed: data.lastPracticed,
-        });
-      }
-    }
-
-    weakAreas.sort((a, b) => a.avgScore - b.avgScore);
+    const weakAreas = weakSummaries
+      .map((summary) => ({
+        topicId: summary.topicId,
+        topicName: topicNameById.get(summary.topicId) ?? 'Unknown Topic',
+        avgScore: roundToOneDecimal(summary.averageScore),
+        sessionsCount: summary.sessionsCount,
+        lastPracticed: summary.lastPracticed,
+      }))
+      .sort((left, right) => left.avgScore - right.avgScore);
 
     this.logger.info({ userId, weakAreaCount: weakAreas.length }, 'Weak areas fetched');
     return weakAreas;
   }
 
   async getScoreTrend(userId: string, dto: GetScoreTrendDto) {
-    const pg = this.postgres.client_;
-    if (!pg) throw new ServiceUnavailableException(THEORY_DATABASE_UNAVAILABLE);
+    this.database();
 
-    const limit = dto.limit ?? 7;
+    const limit = dto.limit ?? DEFAULT_SCORE_TREND_LIMIT;
 
     const sessions = await this.postgres.withTenantContext(userId, (transaction) =>
       transaction.theorySession.findMany({
@@ -726,7 +692,7 @@ export class TheoryService {
     );
 
     const trend = sessions.reverse().map((s) => ({
-      date: s.startedAt.toISOString().split('T')[0],
+      date: getUtcDay(s.startedAt),
       avgScore: s.avgScore,
     }));
 
@@ -735,29 +701,36 @@ export class TheoryService {
   }
 
   private async getWeakTopicIds(userId: string): Promise<string[]> {
-    const pg = this.postgres.client_;
-    if (!pg) return [];
+    const summaries = await this.summarizeTopicScores(userId);
+    return summaries.filter(isWeakTopic).map(({ topicId }) => topicId);
+  }
 
+  private async summarizeTopicScores(userId: string): Promise<ITopicScoreSummary[]> {
     const completedSessions = await this.postgres.withTenantContext(userId, (transaction) =>
       transaction.theorySession.findMany({
         where: { userId, status: 'completed', topicId: { not: null } },
-        select: { topicId: true, avgScore: true },
+        select: { topicId: true, avgScore: true, startedAt: true },
       })
     );
 
-    const topicScores = new Map<string, number[]>();
-    for (const s of completedSessions) {
-      if (!s.topicId) continue;
-      const scores = topicScores.get(s.topicId) || [];
-      scores.push(s.avgScore);
-      topicScores.set(s.topicId, scores);
+    const scoresByTopic = new Map<string, { scores: number[]; lastPracticed: Date }>();
+    for (const { topicId, avgScore, startedAt } of completedSessions) {
+      if (!topicId) continue;
+      const entry = scoresByTopic.get(topicId) ?? { scores: [], lastPracticed: startedAt };
+      entry.scores.push(avgScore);
+      if (startedAt > entry.lastPracticed) entry.lastPracticed = startedAt;
+      scoresByTopic.set(topicId, entry);
     }
 
-    const weakIds: string[] = [];
-    for (const [topicId, scores] of topicScores) {
-      const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
-      if (avg < 7) weakIds.push(topicId);
-    }
-    return weakIds;
+    return [...scoresByTopic].map(([topicId, { scores, lastPracticed }]) => ({
+      topicId,
+      averageScore: scores.reduce((total, score) => total + score, 0) / scores.length,
+      sessionsCount: scores.length,
+      lastPracticed,
+    }));
   }
+}
+
+function isWeakTopic(summary: ITopicScoreSummary): boolean {
+  return summary.averageScore < WEAK_TOPIC_SCORE_THRESHOLD;
 }

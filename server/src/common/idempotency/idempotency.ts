@@ -1,6 +1,9 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { IDEMPOTENCY_KEY_REQUIRED } from '@/common/constants/api.constants.js';
+import {
+  IDEMPOTENCY_KEY_REQUIRED,
+  IDEMPOTENCY_KEY_REUSED,
+} from '@/common/constants/api.constants.js';
 
 const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 const VISIBLE_ASCII_KEY = /^[\x21-\x7e]+$/;
@@ -54,4 +57,17 @@ function canonicalize(value: unknown): string {
   return `{${fields
     .map(([field, fieldValue]) => `${JSON.stringify(field)}:${canonicalize(fieldValue)}`)
     .join(',')}}`;
+}
+
+export function assertSameIdempotentRequest(
+  scope: string,
+  persistedPayload: unknown,
+  requestedPayload: unknown
+): void {
+  if (
+    createIdempotencyRequestFingerprint(scope, persistedPayload) !==
+    createIdempotencyRequestFingerprint(scope, requestedPayload)
+  ) {
+    throw new ConflictException(IDEMPOTENCY_KEY_REUSED);
+  }
 }

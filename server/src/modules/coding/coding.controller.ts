@@ -1,4 +1,5 @@
-import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
   Body,
   Controller,
@@ -53,11 +54,11 @@ import {
 
 @ApiTags(ApiTagsEnum.CODING)
 @Controller(ApiRoutes.CODING)
+@ApiBearerAuth()
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class CodingController {
   constructor(private readonly codingService: CodingService) {}
 
-  @ApiBearerAuth()
   @Get('stats')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_GET_STATS })
@@ -72,7 +73,6 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
   @Get('problems')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_LIST_PROBLEMS })
@@ -84,7 +84,6 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
   @Get('problems/:problemId')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_GET_PROBLEM })
@@ -96,12 +95,7 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey()
   @Post('session/start')
   @HttpCode(201)
   @ApiOperation({ summary: ApiOperationEnum.CODING_START_SESSION })
@@ -117,12 +111,7 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    description: 'Unique key for this coding request',
-  })
+  @ApiIdempotencyKey()
   @Post('session/:sessionId/run')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: ApiOperationEnum.CODING_RUN_CODE })
@@ -139,12 +128,7 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    description: 'Unique key for this coding request',
-  })
+  @ApiIdempotencyKey()
   @Post('session/:sessionId/submit')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: ApiOperationEnum.CODING_SUBMIT })
@@ -168,7 +152,6 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
   @Get('session/:sessionId/executions/:executionId')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_GET_EXECUTION })
@@ -184,7 +167,6 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
   @Post('session/:sessionId/executions/:executionId/review')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: ApiOperationEnum.CODING_REVIEW_SUBMISSION })
@@ -206,7 +188,6 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
   @Get('session/:sessionId')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_GET_SESSION })
@@ -218,7 +199,6 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
   @Post('session/:sessionId/complete')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_COMPLETE_SESSION })
@@ -230,7 +210,6 @@ export class CodingController {
     };
   }
 
-  @ApiBearerAuth()
   @Get('sessions')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.CODING_GET_HISTORY })

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
+import { getErrorName } from '@/common/utils/error-name.js';
 
 @Injectable()
 export class AuditLogRetentionScheduler {
@@ -22,10 +23,7 @@ export class AuditLogRetentionScheduler {
         'Audit log retention completed'
       );
     } catch (error) {
-      this.logger.warn(
-        { err: error instanceof Error ? error.name : 'UnknownError' },
-        'Audit log retention failed'
-      );
+      this.logger.warn({ err: getErrorName(error) }, 'Audit log retention failed');
     }
   }
 }

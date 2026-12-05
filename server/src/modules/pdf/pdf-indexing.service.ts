@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { PrismaService, PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { PdfStorageService } from './pdf-storage.service.js';
+import { getPdfLimits } from '@/common/utils/pdf-limits.js';
+import { PdfExtractionError } from './pdf-extraction.error.js';
 import { PdfTextExtractor } from './pdf-text-extractor.js';
 import { PDF_EMBEDDING_MODEL, PdfEmbeddingService } from './pdf-embedding.service.js';
 import { chunkPdfPages } from './pdf-chunker.js';
@@ -44,18 +46,20 @@ export class PdfIndexingService {
     });
     if (!claim.count) return;
 
-    const maxBytes = this.config.get<number>('PDF_MAX_FILE_BYTES', 10 * 1024 * 1024);
-    const buffer = await this.storage.download(source.assetId, maxBytes);
+    const limits = getPdfLimits(this.config);
+    const buffer = await this.storage.download(source.assetId, limits.maxFileBytes);
     const extraction = await this.extractor.extract(
       buffer,
-      this.config.get<number>('PDF_MAX_PAGES', 400),
-      this.config.get<number>('PDF_MAX_EXTRACTED_CHARS', 1_000_000)
+      limits.maxPages,
+      limits.maxExtractedChars
     );
     const chunks = chunkPdfPages(extraction.pages, {
-      size: this.config.get<number>('PDF_CHUNK_SIZE', 512),
-      overlap: this.config.get<number>('PDF_CHUNK_OVERLAP', 64),
+      size: limits.chunkSize,
+      overlap: limits.chunkOverlap,
     });
-    if (!chunks.length) throw new Error('PDF contains no extractable text');
+    if (!chunks.length) {
+      throw new PdfExtractionError('no_text', 'PDF contains no extractable text');
+    }
     if (chunks.length > MAX_CHUNKS_PER_PDF) throw new Error('PDF exceeds the chunk limit');
 
     const vectors = await this.embeddings.embed(

@@ -2,12 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Prisma } from '@/generated/postgresql-client/index.js';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import type { Prisma } from '@/generated/postgresql-client/index.js';
 import { JOB_QUEUE_NAMES } from '@/common/jobs/job-queue.constants.js';
 import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { PrismaPostgresqlService, PrismaService } from '@/prisma/prisma.service.js';
@@ -20,28 +20,36 @@ import { verifyRazorpayWebhookSignature } from './razorpay-webhook-signature.js'
 import { decideSubscriptionRequest } from './subscription-request.js';
 import { hasPaidAccess, normalizeProviderStatus } from './payment-state.js';
 import { getPaymentChargeRetentionCutoff } from './payment-retention.js';
-import { appendAuditLog, makeSignatureFailureEventKey } from '@/modules/audit/audit-log.service.js';
+import {
+  appendAuditLog,
+  asAuditLogClient,
+  makeSignatureFailureEventKey,
+} from '@/modules/audit/audit-log.service.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
+import { epochDate, redactProviderError } from './payment-provider-values.js';
+import {
+  currentSubscriptionWhere,
+  inProgressSubscriptionWhere,
+} from './payment-subscription-filters.js';
+import { acquireUserAdvisoryLock } from '@/prisma/user-advisory-lock.js';
+import { runWithUserLock } from './payment-user-lock.js';
 
-const IN_PROGRESS_STATUSES = [
-  'creating',
-  'created',
-  'authenticated',
-  'active',
-  'pending',
-  'halted',
-  'paused',
-];
-const TERMINAL_STATUSES = ['cancelled', 'completed', 'expired'];
+const RECONCILIATION_BATCH_SIZE = 100;
+const PROVIDER_CALL_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 45_000 };
+const PROVIDER_REJECTED_STATUS_CODE = 400;
+const ACCEPTED_REFUND_STATUSES = ['pending', 'processed', 'failed'];
+const MAX_WEBHOOK_EVENT_ID_LENGTH = 200;
+const WEBHOOK_EVENT_ID_PATTERN = /^[A-Za-z0-9._:-]+$/;
+const RECONCILE_JOB_NAME = 'reconcile-subscription';
 
 @Injectable()
 export class PaymentsService {
-  private readonly logger = new Logger(PaymentsService.name);
-
   constructor(
     private readonly mongo: PrismaService,
     private readonly postgres: PrismaPostgresqlService,
     private readonly provider: RazorpayProvider,
-    private readonly jobs: JobQueueService
+    private readonly jobs: JobQueueService,
+    @InjectPinoLogger(PaymentsService.name) private readonly logger: PinoLogger
   ) {}
 
   async startSubscription(userId: string, input: CreateSubscriptionInput, idempotencyKey?: string) {
@@ -56,7 +64,7 @@ export class PaymentsService {
 
     const planId = this.provider.getPlanId(input.plan);
     const local = await this.postgres.withTenantContext(userId, async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+      await acquireUserAdvisoryLock(tx, userId);
       const existing = await tx.paymentSubscription.findUnique({
         where: { userId_idempotencyKey: { userId, idempotencyKey } },
       });
@@ -66,13 +74,7 @@ export class PaymentsService {
         throw new ConflictException('Idempotency-Key was already used for another plan');
 
       const active = await tx.paymentSubscription.findFirst({
-        where: {
-          userId,
-          OR: [
-            { status: { in: IN_PROGRESS_STATUSES } },
-            { cancelAtPeriodEnd: true, currentEnd: { gt: new Date() } },
-          ],
-        },
+        where: inProgressSubscriptionWhere(userId),
       });
       if (active)
         throw new ConflictException('An existing subscription is already being processed');
@@ -94,7 +96,7 @@ export class PaymentsService {
     try {
       const remote = await this.provider.createSubscription(userId, input.plan, idempotencyKey);
       const saved = await this.postgres.withTenantContext(userId, async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+        await acquireUserAdvisoryLock(tx, userId);
         const current = await tx.paymentSubscription.findUnique({ where: { id: local.row.id } });
         if (!current) throw new NotFoundException('Payment subscription was not found');
         return tx.paymentSubscription.update({
@@ -130,13 +132,7 @@ export class PaymentsService {
   async getCurrentSubscription(userId: string) {
     const row = await this.postgres.withTenantContext(userId, (tx) =>
       tx.paymentSubscription.findFirst({
-        where: {
-          userId,
-          OR: [
-            { status: { notIn: TERMINAL_STATUSES } },
-            { cancelAtPeriodEnd: true, currentEnd: { gt: new Date() } },
-          ],
-        },
+        where: currentSubscriptionWhere(userId),
         orderBy: { createdAt: 'desc' },
       })
     );
@@ -155,15 +151,9 @@ export class PaymentsService {
       result = await this.postgres.withTenantContext(
         userId,
         async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+          await acquireUserAdvisoryLock(tx, userId);
           const subscription = await tx.paymentSubscription.findFirst({
-            where: {
-              userId,
-              OR: [
-                { status: { notIn: TERMINAL_STATUSES } },
-                { cancelAtPeriodEnd: true, currentEnd: { gt: new Date() } },
-              ],
-            },
+            where: currentSubscriptionWhere(userId),
             orderBy: { createdAt: 'desc' },
           });
           if (!subscription) throw new NotFoundException('No current subscription was found');
@@ -207,7 +197,7 @@ export class PaymentsService {
               cancelAtPeriodEnd: true,
             },
           });
-          await appendAuditLog(tx as never, {
+          await appendAuditLog(asAuditLogClient(tx), {
             actorType: 'USER',
             actorId: userId,
             subjectUserId: userId,
@@ -218,7 +208,7 @@ export class PaymentsService {
           });
           return this.toSubscriptionResponse(saved);
         },
-        { maxWait: 10_000, timeout: 45_000 }
+        PROVIDER_CALL_TRANSACTION_OPTIONS
       );
     } catch (error) {
       if (error instanceof NotFoundException || error instanceof ConflictException) throw error;
@@ -257,7 +247,7 @@ export class PaymentsService {
     if (!charge) throw new NotFoundException('Captured payment charge was not found');
 
     const intent = await this.postgres.withTenantContext(charge.userId, async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${charge.userId}, 0))`;
+      await acquireUserAdvisoryLock(tx, charge.userId);
       const ownedCharge = await tx.paymentCharge.findFirst({
         where: { id: charge.id, userId: charge.userId },
       });
@@ -275,7 +265,7 @@ export class PaymentsService {
           status: 'requested',
         },
       });
-      await appendAuditLog(tx as never, {
+      await appendAuditLog(asAuditLogClient(tx), {
         actorType: 'ADMIN',
         actorId: adminUserId,
         subjectUserId: ownedCharge.userId,
@@ -301,7 +291,7 @@ export class PaymentsService {
       remote = await this.requestFullRefund(intent);
     } catch (error) {
       this.logger.warn(
-        { refundId: intent.id, err: redactRefundError(error) },
+        { refundId: intent.id, err: redactProviderError(error) },
         'Razorpay refund request did not return a result'
       );
       throw new ServiceUnavailableException(
@@ -335,12 +325,16 @@ export class PaymentsService {
         'Razorpay webhook processing is not configured on this server'
       );
     }
-    if (!eventId || eventId.length > 200 || !/^[A-Za-z0-9._:-]+$/.test(eventId)) {
+    if (
+      !eventId ||
+      eventId.length > MAX_WEBHOOK_EVENT_ID_LENGTH ||
+      !WEBHOOK_EVENT_ID_PATTERN.test(eventId)
+    ) {
       throw new BadRequestException('A valid x-razorpay-event-id header is required');
     }
     if (!verifyRazorpayWebhookSignature(rawBody, signature, this.provider.webhookSecret)) {
       try {
-        await appendAuditLog(this.postgres.client_ as never, {
+        await appendAuditLog(asAuditLogClient(this.postgres.client_), {
           actorType: 'ANONYMOUS',
           action: 'webhook.signature_failed',
           resourceType: 'webhook',
@@ -350,7 +344,7 @@ export class PaymentsService {
         });
       } catch (error) {
         this.logger.warn(
-          { err: redactRefundError(error) },
+          { err: redactProviderError(error) },
           'Could not audit Razorpay signature failure'
         );
       }
@@ -369,7 +363,7 @@ export class PaymentsService {
     let eventRow;
     try {
       eventRow = await this.postgres.withTenantContext(event.userId, async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${event.userId}, 0))`;
+        await acquireUserAdvisoryLock(tx, event.userId);
         const subscription = await tx.paymentSubscription.findUnique({
           where: {
             userId_idempotencyKey: { userId: event.userId, idempotencyKey: event.idempotencyKey },
@@ -440,7 +434,7 @@ export class PaymentsService {
             occurredAt: event.eventAt,
           },
         });
-        await appendAuditLog(tx as never, {
+        await appendAuditLog(asAuditLogClient(tx), {
           actorType: 'PROVIDER',
           subjectUserId: event.userId,
           action: 'payment.webhook_received',
@@ -452,7 +446,7 @@ export class PaymentsService {
         return createdEvent;
       });
     } catch (error) {
-      if (!isUniqueConstraintError(error)) throw error;
+      if (!isUniqueViolation(error)) throw error;
       eventRow = await this.postgres.withTenantContext(event.userId, (tx) =>
         tx.paymentWebhookEvent.findUnique({ where: { eventId } })
       );
@@ -472,7 +466,7 @@ export class PaymentsService {
           idempotencyKey: eventId,
           userId: eventRow.userId,
         },
-        'reconcile-subscription',
+        RECONCILE_JOB_NAME,
         true
       );
       await this.postgres.withTenantContext(eventRow.userId, (tx) =>
@@ -521,7 +515,7 @@ export class PaymentsService {
   @Cron(CronExpression.EVERY_MINUTE)
   async reconcilePendingPayments(): Promise<void> {
     if (!this.postgres.workerClient_) return;
-    const pending = await this.postgres.claimPendingPaymentWebhookEvents(100);
+    const pending = await this.postgres.claimPendingPaymentWebhookEvents(RECONCILIATION_BATCH_SIZE);
     for (const event of pending) {
       try {
         await this.jobs.enqueue(
@@ -530,7 +524,7 @@ export class PaymentsService {
             idempotencyKey: event.event_id,
             userId: event.user_id,
           },
-          'reconcile-subscription',
+          RECONCILE_JOB_NAME,
           true
         );
       } catch (error) {
@@ -548,7 +542,10 @@ export class PaymentsService {
     }
 
     const expiredAt = new Date();
-    const expired = await this.postgres.listExpiredPaymentSubscriptions(expiredAt, 100);
+    const expired = await this.postgres.listExpiredPaymentSubscriptions(
+      expiredAt,
+      RECONCILIATION_BATCH_SIZE
+    );
     for (const subscription of expired) {
       if (!subscription.razorpay_subscription_id) continue;
       try {
@@ -581,7 +578,7 @@ export class PaymentsService {
       const result = await this.postgres.deleteExpiredPaymentLedger(
         getPaymentChargeRetentionCutoff(new Date())
       );
-      this.logger.log(
+      this.logger.info(
         { deletedCharges: result.deleted_charges, deletedRefunds: result.deleted_refunds },
         'Expired payment charge and refund records removed'
       );
@@ -593,7 +590,7 @@ export class PaymentsService {
   @Cron(CronExpression.EVERY_MINUTE)
   async reconcilePendingRefunds(): Promise<void> {
     if (!this.postgres.workerClient_) return;
-    const pending = await this.postgres.claimPendingPaymentRefunds(100);
+    const pending = await this.postgres.claimPendingPaymentRefunds(RECONCILIATION_BATCH_SIZE);
     for (const row of pending) {
       const intent = {
         id: row.id,
@@ -633,12 +630,12 @@ export class PaymentsService {
           );
         } catch (stateError) {
           this.logger.warn(
-            { refundId: intent.id, err: redactRefundError(stateError) },
+            { refundId: intent.id, err: redactProviderError(stateError) },
             'Could not reschedule pending Razorpay refund reconciliation'
           );
         }
         this.logger.warn(
-          { refundId: intent.id, err: redactRefundError(error) },
+          { refundId: intent.id, err: redactProviderError(error) },
           'Pending Razorpay refund reconciliation failed'
         );
       }
@@ -656,13 +653,12 @@ export class PaymentsService {
     },
     workerOperationId?: string
   ) {
-    const update = async (tx: Prisma.TransactionClient) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+    return runWithUserLock(this.postgres, { userId, workerOperationId }, async (tx) => {
       const saved = await tx.paymentRefund.update({
         where: { id: refundId },
         data: { ...data, reconcileClaimedAt: null, updatedAt: new Date() },
       });
-      await appendAuditLog(tx as never, {
+      await appendAuditLog(asAuditLogClient(tx), {
         actorType: 'PROVIDER',
         actorId: 'razorpay',
         subjectUserId: userId,
@@ -676,10 +672,7 @@ export class PaymentsService {
         },
       });
       return saved;
-    };
-    return workerOperationId
-      ? this.postgres.withWorkerTenantContext(userId, workerOperationId, update)
-      : this.postgres.withTenantContext(userId, update);
+    });
   }
 
   private async requestFullRefund(
@@ -695,7 +688,11 @@ export class PaymentsService {
     try {
       return await this.provider.refundPayment(intent.razorpayPaymentId, intent.id);
     } catch (error) {
-      if (!(error instanceof RazorpayApiError) || error.statusCode !== 400) throw error;
+      if (
+        !(error instanceof RazorpayApiError) ||
+        error.statusCode !== PROVIDER_REJECTED_STATUS_CODE
+      )
+        throw error;
 
       let existingRefunds: IRazorpayRefund[];
       try {
@@ -741,7 +738,7 @@ export class PaymentsService {
       remote.payment_id !== local.razorpayPaymentId ||
       remote.amount !== local.amountMinor ||
       remote.currency !== local.currency ||
-      !['pending', 'processed', 'failed'].includes(remote.status)
+      !ACCEPTED_REFUND_STATUSES.includes(remote.status)
     ) {
       throw new ServiceUnavailableException(
         'Razorpay returned a refund that does not match the saved charge'
@@ -776,45 +773,42 @@ export class PaymentsService {
     localId: string,
     workerOperationId?: string
   ): Promise<void> {
-    const apply = async (tx: Prisma.TransactionClient) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
-      const subscription = await tx.paymentSubscription.findUnique({ where: { id: localId } });
-      if (!subscription) throw new NotFoundException('Payment subscription was not found');
-      if (!subscription.razorpaySubscriptionId)
-        throw new Error('Payment subscription has no provider subscription ID');
-      const remote = await this.provider.fetchSubscription(subscription.razorpaySubscriptionId);
-      this.assertProviderSubscriptionIdentity(remote, subscription, userId);
-      await tx.paymentSubscription.update({
-        where: { id: localId },
-        data: {
-          status: normalizeProviderStatus(remote.status),
-          currentStart: epochDate(remote.current_start) ?? subscription.currentStart,
-          currentEnd: epochDate(remote.current_end) ?? subscription.currentEnd,
-          cancelAtPeriodEnd:
-            subscription.cancelAtPeriodEnd &&
-            (epochDate(remote.current_end) ?? subscription.currentEnd ?? new Date(0)) > new Date(),
-        },
-      });
-    };
-    if (workerOperationId) {
-      await this.postgres.withWorkerTenantContext(userId, workerOperationId, apply);
-    } else {
-      await this.postgres.withTenantContext(userId, apply, { maxWait: 10_000, timeout: 45_000 });
-    }
+    await runWithUserLock(
+      this.postgres,
+      {
+        userId,
+        workerOperationId,
+        transactionOptions: workerOperationId ? undefined : PROVIDER_CALL_TRANSACTION_OPTIONS,
+      },
+      async (tx) => {
+        const subscription = await tx.paymentSubscription.findUnique({ where: { id: localId } });
+        if (!subscription) throw new NotFoundException('Payment subscription was not found');
+        if (!subscription.razorpaySubscriptionId)
+          throw new Error('Payment subscription has no provider subscription ID');
+        const remote = await this.provider.fetchSubscription(subscription.razorpaySubscriptionId);
+        this.assertProviderSubscriptionIdentity(remote, subscription, userId);
+        await tx.paymentSubscription.update({
+          where: { id: localId },
+          data: {
+            status: normalizeProviderStatus(remote.status),
+            currentStart: epochDate(remote.current_start) ?? subscription.currentStart,
+            currentEnd: epochDate(remote.current_end) ?? subscription.currentEnd,
+            cancelAtPeriodEnd:
+              subscription.cancelAtPeriodEnd &&
+              (epochDate(remote.current_end) ?? subscription.currentEnd ?? new Date(0)) >
+                new Date(),
+          },
+        });
+      }
+    );
     await this.projectUserEntitlement(userId, workerOperationId);
   }
 
   private async projectUserEntitlement(userId: string, workerOperationId?: string): Promise<void> {
-    const project = async (tx: Prisma.TransactionClient) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+    await runWithUserLock(this.postgres, { userId, workerOperationId }, async (tx) => {
       const projection = await this.projectUserEntitlementInTransaction(userId, tx);
       await this.applyUserEntitlementProjection(userId, projection, tx);
-    };
-    if (workerOperationId) {
-      await this.postgres.withWorkerTenantContext(userId, workerOperationId, project);
-    } else {
-      await this.postgres.withTenantContext(userId, project);
-    }
+    });
   }
 
   private async projectUserEntitlementInTransaction(
@@ -861,7 +855,7 @@ export class PaymentsService {
         : user.role;
     if (nextRole === user.role) return;
 
-    await appendAuditLog(tx as never, {
+    await appendAuditLog(asAuditLogClient(tx), {
       actorType: 'SYSTEM',
       actorId: 'payment_entitlement_projection',
       subjectUserId: userId,
@@ -886,7 +880,7 @@ export class PaymentsService {
         },
       });
     } catch (error) {
-      if (!isUniqueConstraintError(error)) throw error;
+      if (!isUniqueViolation(error)) throw error;
     }
     await this.mongo.user.update({ where: { clerkUserId: userId }, data: { role: nextRole } });
   }
@@ -931,22 +925,4 @@ export class PaymentsService {
       createdAt: row.createdAt,
     };
   }
-}
-
-function epochDate(value: number | null | undefined): Date | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? new Date(value * 1000)
-    : null;
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
-}
-
-function redactRefundError(error: unknown): Record<string, unknown> {
-  if (error instanceof RazorpayApiError) {
-    return { name: error.name, statusCode: error.statusCode, code: error.code };
-  }
-  if (error instanceof Error) return { name: error.name };
-  return { name: 'UnknownError' };
 }

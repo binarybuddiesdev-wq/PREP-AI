@@ -1,4 +1,5 @@
-import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
   Body,
   Controller,
@@ -51,18 +52,14 @@ import {
 
 @ApiTags(ApiTagsEnum.THEORY)
 @Controller(ApiRoutes.THEORY)
+@ApiBearerAuth()
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class TheoryController {
   constructor(private readonly theoryService: TheoryService) {}
 
-  @ApiBearerAuth()
   @Post('session/start')
   @HttpCode(201)
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey()
   @ApiOperation({ summary: ApiOperationEnum.THEORY_START_SESSION })
   @ApiResponse(StartSessionResponse)
   async startSession(
@@ -75,7 +72,6 @@ export class TheoryController {
     return { message: THEORY_SESSION_STARTED, data };
   }
 
-  @ApiBearerAuth()
   @Get('session/:sessionId/questions')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_QUESTIONS })
@@ -89,15 +85,10 @@ export class TheoryController {
     return { message: THEORY_QUESTIONS_FETCHED, data };
   }
 
-  @ApiBearerAuth()
   @Post('session/:sessionId/answer')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_SUBMIT_ANSWER })
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey()
   @ApiResponse(SubmitAnswerResponse)
   async submitAnswer(
     @Param('sessionId') sessionId: string,
@@ -109,7 +100,6 @@ export class TheoryController {
     return { message: THEORY_ANSWER_QUEUED, data };
   }
 
-  @ApiBearerAuth()
   @Get('session/:sessionId/answers/:answerId')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_ANSWER_EVALUATION })
@@ -123,7 +113,6 @@ export class TheoryController {
     return { message: THEORY_ANSWER_EVALUATION_FETCHED, data };
   }
 
-  @ApiBearerAuth()
   @Post('session/:sessionId/complete')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_COMPLETE_SESSION })
@@ -133,7 +122,6 @@ export class TheoryController {
     return { message: THEORY_SESSION_COMPLETED, data };
   }
 
-  @ApiBearerAuth()
   @Get('session/:sessionId')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_SESSION })
@@ -143,7 +131,6 @@ export class TheoryController {
     return { message: THEORY_SESSION_FETCHED, data };
   }
 
-  @ApiBearerAuth()
   @Get('sessions')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_SESSIONS })
@@ -153,7 +140,6 @@ export class TheoryController {
     return { message: THEORY_SESSIONS_FETCHED, data };
   }
 
-  @ApiBearerAuth()
   @Get('weak-areas')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_WEAK_AREAS })
@@ -163,7 +149,6 @@ export class TheoryController {
     return { message: THEORY_WEAK_AREAS_FETCHED, data };
   }
 
-  @ApiBearerAuth()
   @Get('score-trend')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_SCORE_TREND })
@@ -173,7 +158,6 @@ export class TheoryController {
     return { message: THEORY_SCORE_TREND_FETCHED, data };
   }
 
-  @ApiBearerAuth()
   @Get('stats')
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_STATS })

@@ -9,7 +9,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import { ClerkAuthGuard } from '@/common/guards/clerk-auth.guard.js';
 import { CurrentUser } from '@/common/decorators/current-user.decorator.js';
 import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe.js';
@@ -30,11 +31,7 @@ export class StudyChatController {
   constructor(private readonly studyChat: StudyChatService) {}
 
   @Post()
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey()
   @ApiOperation({ summary: 'Start an interview study chat' })
   async create(
     @CurrentUser('id') clerkUserId: string,
@@ -68,11 +65,7 @@ export class StudyChatController {
   }
 
   @Post(':conversationId/messages')
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    schema: { type: 'string', minLength: 1, maxLength: 128 },
-  })
+  @ApiIdempotencyKey()
   @ApiOperation({ summary: 'Send a message in an owned study chat' })
   async sendMessage(
     @Param('conversationId', new ZodValidationPipe(studyChatConversationIdSchema))

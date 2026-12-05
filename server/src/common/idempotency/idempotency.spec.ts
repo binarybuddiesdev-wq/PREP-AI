@@ -1,6 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import {
+  assertSameIdempotentRequest,
   createIdempotencyOperationId,
   createIdempotencyRequestFingerprint,
   requireIdempotencyKey,
@@ -70,5 +71,23 @@ describe('idempotency policy helpers', () => {
     expect(createIdempotencyOperationId('user-2', 'coding-execution', 'request-1')).not.toBe(id);
     expect(createIdempotencyOperationId('user-1', 'other-operation', 'request-1')).not.toBe(id);
     expect(createIdempotencyOperationId('user-1', 'coding-execution', 'request-2')).not.toBe(id);
+  });
+});
+
+describe('assertSameIdempotentRequest', () => {
+  it('should accept payloads that differ only by key order or undefined fields', () => {
+    expect(() =>
+      assertSameIdempotentRequest(
+        'scope',
+        { a: 1, b: [1, 2] },
+        { b: [1, 2], a: 1, ignored: undefined }
+      )
+    ).not.toThrow();
+  });
+
+  it('should throw ConflictException when the payloads differ', () => {
+    expect(() => assertSameIdempotentRequest('scope', { a: 1 }, { a: 2 })).toThrow(
+      ConflictException
+    );
   });
 });

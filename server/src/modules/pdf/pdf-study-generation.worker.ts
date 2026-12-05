@@ -9,6 +9,7 @@ import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { PdfStudyGenerationService } from './pdf-study-generation.service.js';
 import type { IPdfStudyGenerationJobData } from './pdf-study-generation.types.js';
+import { getErrorName } from '@/common/utils/error-name.js';
 
 @Injectable()
 export class PdfStudyGenerationWorker implements OnModuleInit, OnModuleDestroy {
@@ -107,7 +108,7 @@ export class PdfStudyGenerationWorker implements OnModuleInit, OnModuleDestroy {
           );
         } catch (error) {
           this.logger.warn(
-            { sessionId, errorName: error instanceof Error ? error.name : 'UnknownError' },
+            { sessionId, errorName: getErrorName(error) },
             'PDF question generation dispatch failed; claim will expire for retry'
           );
         }
@@ -122,7 +123,7 @@ export class PdfStudyGenerationWorker implements OnModuleInit, OnModuleDestroy {
           this.logger.warn(
             {
               sessionId: job.data.sessionId,
-              errorName: error instanceof Error ? error.name : 'UnknownError',
+              errorName: getErrorName(error),
             },
             'PDF question generation failure reconciliation will retry'
           );

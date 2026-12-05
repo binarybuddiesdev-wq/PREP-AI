@@ -57,6 +57,14 @@ const WORKER_ONLY_FUNCTIONS = [
   'prepai_delete_expired_payment_ledger(timestamptz)',
 ] as const;
 
+interface IConnectedRole {
+  role_name: string;
+  is_superuser: boolean;
+  bypasses_rls: boolean;
+  has_elevated_membership: boolean;
+  has_counterpart_membership: boolean;
+}
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
@@ -134,76 +142,10 @@ export class PrismaPostgresqlService implements OnModuleInit, OnModuleDestroy {
     if (!api) throw new Error('PostgreSQL API client is not connected');
     if (!worker) throw new Error('PostgreSQL worker client is not connected');
 
-    const [apiRole] = await api.$queryRaw<
-      Array<{
-        role_name: string;
-        is_superuser: boolean;
-        bypasses_rls: boolean;
-        has_elevated_membership: boolean;
-        has_counterpart_membership: boolean;
-      }>
-    >`
-      WITH RECURSIVE reachable_roles(role_oid) AS (
-        SELECT role.oid FROM pg_catalog.pg_roles AS role WHERE role.rolname = current_user
-        UNION
-        SELECT membership.roleid
-        FROM pg_catalog.pg_auth_members AS membership
-        JOIN reachable_roles AS reachable ON membership.member = reachable.role_oid
-      )
-      SELECT current_user AS role_name, role.rolsuper AS is_superuser,
-        role.rolbypassrls AS bypasses_rls,
-        EXISTS (
-          SELECT 1 FROM reachable_roles AS reachable
-          JOIN pg_catalog.pg_roles AS inherited ON inherited.oid = reachable.role_oid
-          WHERE inherited.oid <> role.oid AND (inherited.rolsuper OR inherited.rolbypassrls)
-        ) AS has_elevated_membership
-        , EXISTS (
-          SELECT 1 FROM reachable_roles AS reachable
-          JOIN pg_catalog.pg_roles AS inherited ON inherited.oid = reachable.role_oid
-          WHERE inherited.oid <> role.oid
-            AND inherited.rolname = CASE current_user
-              WHEN 'prepai_api' THEN 'prepai_worker'
-              WHEN 'prepai_worker' THEN 'prepai_api'
-            END
-        ) AS has_counterpart_membership
-      FROM pg_catalog.pg_roles AS role
-      WHERE role.rolname = current_user
-    `;
-    const [workerRole] = await worker.$queryRaw<
-      Array<{
-        role_name: string;
-        is_superuser: boolean;
-        bypasses_rls: boolean;
-        has_elevated_membership: boolean;
-        has_counterpart_membership: boolean;
-      }>
-    >`
-      WITH RECURSIVE reachable_roles(role_oid) AS (
-        SELECT role.oid FROM pg_catalog.pg_roles AS role WHERE role.rolname = current_user
-        UNION
-        SELECT membership.roleid
-        FROM pg_catalog.pg_auth_members AS membership
-        JOIN reachable_roles AS reachable ON membership.member = reachable.role_oid
-      )
-      SELECT current_user AS role_name, role.rolsuper AS is_superuser,
-        role.rolbypassrls AS bypasses_rls,
-        EXISTS (
-          SELECT 1 FROM reachable_roles AS reachable
-          JOIN pg_catalog.pg_roles AS inherited ON inherited.oid = reachable.role_oid
-          WHERE inherited.oid <> role.oid AND (inherited.rolsuper OR inherited.rolbypassrls)
-        ) AS has_elevated_membership
-        , EXISTS (
-          SELECT 1 FROM reachable_roles AS reachable
-          JOIN pg_catalog.pg_roles AS inherited ON inherited.oid = reachable.role_oid
-          WHERE inherited.oid <> role.oid
-            AND inherited.rolname = CASE current_user
-              WHEN 'prepai_api' THEN 'prepai_worker'
-              WHEN 'prepai_worker' THEN 'prepai_api'
-            END
-        ) AS has_counterpart_membership
-      FROM pg_catalog.pg_roles AS role
-      WHERE role.rolname = current_user
-    `;
+    const [apiRole, workerRole] = await Promise.all([
+      this.readConnectedRole(api),
+      this.readConnectedRole(worker),
+    ]);
 
     this.assertRestrictedRole(apiRole, 'prepai_api');
     this.assertRestrictedRole(workerRole, 'prepai_worker');
@@ -493,18 +435,40 @@ export class PrismaPostgresqlService implements OnModuleInit, OnModuleDestroy {
     if (!value.trim()) throw new Error(message);
   }
 
-  private assertRestrictedRole(
-    role:
-      | {
-          role_name: string;
-          is_superuser: boolean;
-          bypasses_rls: boolean;
-          has_elevated_membership: boolean;
-          has_counterpart_membership: boolean;
-        }
-      | undefined,
-    expectedName: string
-  ): void {
+  private async readConnectedRole(
+    client: PostgresPrismaClient
+  ): Promise<IConnectedRole | undefined> {
+    const [role] = await client.$queryRaw<IConnectedRole[]>`
+      WITH RECURSIVE reachable_roles(role_oid) AS (
+        SELECT role.oid FROM pg_catalog.pg_roles AS role WHERE role.rolname = current_user
+        UNION
+        SELECT membership.roleid
+        FROM pg_catalog.pg_auth_members AS membership
+        JOIN reachable_roles AS reachable ON membership.member = reachable.role_oid
+      )
+      SELECT current_user AS role_name, role.rolsuper AS is_superuser,
+        role.rolbypassrls AS bypasses_rls,
+        EXISTS (
+          SELECT 1 FROM reachable_roles AS reachable
+          JOIN pg_catalog.pg_roles AS inherited ON inherited.oid = reachable.role_oid
+          WHERE inherited.oid <> role.oid AND (inherited.rolsuper OR inherited.rolbypassrls)
+        ) AS has_elevated_membership
+        , EXISTS (
+          SELECT 1 FROM reachable_roles AS reachable
+          JOIN pg_catalog.pg_roles AS inherited ON inherited.oid = reachable.role_oid
+          WHERE inherited.oid <> role.oid
+            AND inherited.rolname = CASE current_user
+              WHEN 'prepai_api' THEN 'prepai_worker'
+              WHEN 'prepai_worker' THEN 'prepai_api'
+            END
+        ) AS has_counterpart_membership
+      FROM pg_catalog.pg_roles AS role
+      WHERE role.rolname = current_user
+    `;
+    return role;
+  }
+
+  private assertRestrictedRole(role: IConnectedRole | undefined, expectedName: string): void {
     if (role?.role_name !== expectedName) {
       throw new Error(`Production PostgreSQL connection must use the ${expectedName} role`);
     }

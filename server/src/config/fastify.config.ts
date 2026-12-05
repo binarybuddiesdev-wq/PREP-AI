@@ -4,6 +4,7 @@ import fastifyRateLimit from '@fastify/rate-limit';
 import multipart from '@fastify/multipart';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Redis } from 'ioredis';
+import { PDF_LIMIT_DEFAULTS } from '@/common/utils/pdf-limits.js';
 import type { MetricsService } from '@/modules/metrics/metrics.service.js';
 
 export const registerFastifyPlugins = async (
@@ -51,7 +52,7 @@ export const registerFastifyPlugins = async (
   // Fastify native multipart parsing
   await app.register(multipart, {
     limits: {
-      fileSize: Number(process.env.PDF_MAX_FILE_BYTES ?? 10 * 1024 * 1024),
+      fileSize: Number(process.env.PDF_MAX_FILE_BYTES ?? PDF_LIMIT_DEFAULTS.maxFileBytes),
       files: 1,
       fields: 4,
       parts: 5,

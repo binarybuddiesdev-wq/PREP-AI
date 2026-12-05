@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service.js';
 import { createIdempotencyOperationId, requireIdempotencyKey } from '@/common/idempotency/index.js';
 import { IDEMPOTENCY_REPLAY_WINDOW_MS } from '@/common/idempotency/idempotency.constants.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
 
 const OPERATION_LEASE_MS = 5 * 60 * 1_000;
 const OPERATION_PROCESSING = 'PROCESSING';
@@ -61,7 +62,7 @@ export class StudyChatIdempotencyService {
       });
       return { kind: 'claimed', claim: { userId: input.userId, operationId, leaseToken } };
     } catch (error) {
-      if (!isUniqueConstraintError(error)) throw error;
+      if (!isUniqueViolation(error)) throw error;
       const concurrent = await this.prisma.studyChatOperation.findUnique({
         where: { userId_operationId: { userId: input.userId, operationId } },
       });
@@ -157,8 +158,4 @@ export class StudyChatIdempotencyService {
     if (!result.count) throw new ConflictException(OPERATION_ACTIVE_ERROR);
     return { kind: 'claimed', claim: { userId: input.userId, operationId, leaseToken } };
   }
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
