@@ -2,6 +2,7 @@ export type {
   IStartTheorySessionBody,
   ISubmitTheoryAnswerBody,
   ITheoryAnswer,
+  ITheoryFeedbackDetails,
   ITheoryQuestion,
   ITheoryQuestionCitation,
   ITheoryScoreTrendPoint,

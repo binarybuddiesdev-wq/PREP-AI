@@ -72,6 +72,28 @@ describe('TheoryFeedback', () => {
     expect(screen.getByText('Clear explanation.')).toBeVisible();
   });
 
+  it('shows the structured feedback breakdown for a completed answer', () => {
+    render(
+      <TheoryFeedback
+        {...createProps({
+          answer: {
+            ...createAnswer('completed', 6),
+            feedbackDetails: {
+              strengths: ['Correct definition'],
+              gaps: [],
+              missingConcepts: ['closures'],
+            },
+          },
+        })}
+      />
+    );
+
+    expect(screen.getByRole('region', { name: 'What you got right' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Concepts to review' })).toHaveTextContent(
+      'closures'
+    );
+  });
+
   it('uses the reference labels for ending or advancing the session', async () => {
     const user = userEvent.setup();
     const onContinue = vi.fn();

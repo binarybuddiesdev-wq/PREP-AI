@@ -1,5 +1,6 @@
 import { RotateCw } from 'lucide-react';
 
+import { TheoryFeedbackDetails } from './TheoryFeedbackDetails';
 import type { ITheoryFeedbackProps } from './TheoryFeedback.types';
 
 const getVerdict = (score: number) => {
@@ -110,6 +111,9 @@ export const TheoryFeedback = (props: ITheoryFeedbackProps) => {
       ) : (
         <p className="mb-6 text-sm text-[var(--dim)]">No written feedback was returned.</p>
       )}
+      {answer.status === 'completed' ? (
+        <TheoryFeedbackDetails details={answer.feedbackDetails} />
+      ) : null}
 
       {evaluationError ? (
         <div role="alert" className="mb-4 space-y-2">

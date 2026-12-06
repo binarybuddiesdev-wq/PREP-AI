@@ -53,6 +53,12 @@ export interface ISubmitTheoryAnswerBody {
   timeTaken?: number;
 }
 
+export interface ITheoryFeedbackDetails {
+  strengths: string[];
+  gaps: string[];
+  missingConcepts: string[];
+}
+
 export interface ITheoryAnswer {
   id: string;
   sessionId: string;
@@ -61,6 +67,7 @@ export interface ITheoryAnswer {
   userAnswer: string;
   aiScore: number | null;
   aiFeedback: string | null;
+  feedbackDetails?: ITheoryFeedbackDetails | null;
   evaluationProvider: string | null;
   evaluationModel: string | null;
   evaluationPromptVersion: string | null;
