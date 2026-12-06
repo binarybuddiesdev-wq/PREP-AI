@@ -97,14 +97,14 @@ function main() {
       console.error(`  Run \`pnpm build:viewer\` to update.`);
       process.exit(1);
     }
-    console.log(`\u2713 build:viewer:check \u2014 architecture-viewer.html is up to date`);
+    console.info(`\u2713 build:viewer:check \u2014 architecture-viewer.html is up to date`);
     return;
   }
   if (changedCount > 0) {
     writeFileSync(HTML_PATH, html, 'utf-8');
-    console.log(`\u2713 build:viewer \u2014 inlined ${changedCount} diagram(s) into viewer.html`);
+    console.info(`\u2713 build:viewer \u2014 inlined ${changedCount} diagram(s) into viewer.html`);
   } else {
-    console.log(`\u2713 build:viewer \u2014 already up to date (no changes)`);
+    console.info(`\u2713 build:viewer \u2014 already up to date (no changes)`);
   }
 }
 function escapeForRegex(s) {

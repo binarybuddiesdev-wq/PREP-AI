@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CodingService } from '../../src/modules/coding/coding.service.js';
 import { CodingExecutionService } from '../../src/modules/coding/coding-execution.service.js';

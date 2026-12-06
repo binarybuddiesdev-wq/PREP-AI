@@ -1,13 +1,12 @@
 import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule } from '@nestjs/config';
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 
 import { appConfig } from './config/app.config.js';
 import { loggerConfig, validateEnv } from './config/index.js';
-import { SanitizeMiddleware } from './common/index.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { TechExpertModule } from './modules/tech-expert/tech-expert.module.js';
@@ -65,8 +64,4 @@ const __dirname = dirname(__filename);
     },
   ],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(SanitizeMiddleware).forRoutes('{*path}');
-  }
-}
+export class AppModule {}

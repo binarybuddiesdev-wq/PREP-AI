@@ -1495,7 +1495,7 @@ describe('PaymentsService full refunds', () => {
   });
 
   it('issues a full refund from the stored captured charge with a stable provider idempotency key', async () => {
-    const { tx, provider, refund, service } = setup();
+    const { tx, refund, service } = setup();
 
     await expect(service.initiateFullRefund(charge.id, 'admin_1')).resolves.toMatchObject({
       chargeId: charge.id,

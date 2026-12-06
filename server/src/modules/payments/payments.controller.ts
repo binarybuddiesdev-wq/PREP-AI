@@ -23,6 +23,7 @@ import {
 import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe.js';
 import { PaymentsService } from './payments.service.js';
 import { createSubscriptionSchema } from './dto/create-subscription.schema.js';
+import type { CreateSubscriptionInput } from './dto/create-subscription.schema.js';
 
 @ApiTags(ApiTagsEnum.PAYMENTS)
 @Controller(ApiRoutes.PAYMENTS)
@@ -36,15 +37,11 @@ export class PaymentsController {
   @ApiIdempotencyKey({ maxLength: 200 })
   @ApiOperation({ summary: ApiOperationEnum.PAYMENT_START_SUBSCRIPTION })
   async createSubscription(
-    @Body(new ZodValidationPipe(createSubscriptionSchema)) body: unknown,
+    @Body(new ZodValidationPipe(createSubscriptionSchema)) body: CreateSubscriptionInput,
     @CurrentUser('id') userId: string,
     @Headers('idempotency-key') idempotencyKey?: string
   ) {
-    const data = await this.payments.startSubscription(
-      userId,
-      body as { plan: 'monthly' | 'yearly' },
-      idempotencyKey
-    );
+    const data = await this.payments.startSubscription(userId, body, idempotencyKey);
     return { message: 'Subscription request accepted', data };
   }
 

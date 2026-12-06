@@ -4,7 +4,6 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import type { Agent } from '@mastra/core/agent';
 import { MetricsService } from '@/modules/metrics/metrics.service.js';
 import { TheoryAiTokenBudgetService } from '@/modules/theory/theory-ai-token-budget.service.js';
-import type { TheoryAiTokenReservation } from '@/modules/theory/theory-ai-token-budget.service.js';
 import { chatWithFailover, getModel } from '@/mastra/providers.js';
 import { redactPersonalInformation } from '@/common/utils/personal-information-redaction.js';
 import {

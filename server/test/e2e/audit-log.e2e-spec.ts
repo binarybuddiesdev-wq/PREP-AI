@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaClient as PostgresAdminClient } from '../../src/generated/postgresql-client/index.js';
-import { PrismaPostgresqlService } from '../../src/prisma/prisma.service.js';
 import { AuditLogRetentionScheduler } from '../../src/modules/audit/audit-log-retention.scheduler.js';
 import { AuditLogService } from '../../src/modules/audit/audit-log.service.js';
 import {
