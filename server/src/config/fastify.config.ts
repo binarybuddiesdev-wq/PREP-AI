@@ -6,6 +6,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Redis } from 'ioredis';
 import { PDF_LIMIT_DEFAULTS } from '@/common/utils/pdf-limits.js';
 import type { MetricsService } from '@/modules/metrics/metrics.service.js';
+import { parseCorsOrigins } from './cors-origins.js';
 
 export const registerFastifyPlugins = async (
   app: NestFastifyApplication,
@@ -27,7 +28,7 @@ export const registerFastifyPlugins = async (
 
   // CORS Configuration (supports CSV production origins)
   await app.register(fastifyCors, {
-    origin: nodeEnv === 'production' ? (process.env.CORS_ORIGIN?.split(',') ?? []) : '*',
+    origin: nodeEnv === 'production' ? parseCorsOrigins(process.env.CORS_ORIGIN) : '*',
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE'],
     exposedHeaders: ['X-Request-Id'],
   });

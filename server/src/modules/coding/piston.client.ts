@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { performance } from 'node:perf_hooks';
@@ -13,7 +14,7 @@ const CODING_RUN_TIMEOUT_MS = 3_000;
 const CODING_REQUEST_TIMEOUT_MS = 15_000;
 const CODING_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
 const PISTON_MAX_RESPONSE_BYTES = 512 * 1024;
-const RESULT_LINE_PREFIX = '__PREPAI_RESULT__';
+const RESULT_MARKER_NONCE_BYTES = 16;
 
 export const codingLanguageSchema = z.enum(['javascript', 'typescript', 'python']);
 export type TCodingLanguage = z.infer<typeof codingLanguageSchema>;
@@ -145,7 +146,8 @@ export class PistonClient {
     example: TCodingExample,
     remainingMs: number
   ): Promise<{ result: ICodingTestCaseResult; isError: boolean }> {
-    const { fileName, content } = this.buildHarness(code, language, example.input);
+    const resultMarker = createResultMarker();
+    const { fileName, content } = this.buildHarness(code, language, example.input, resultMarker);
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/api/v2/execute`, {
@@ -198,7 +200,7 @@ export class PistonClient {
     }
 
     const output = this.stageOutput(run, 'stdout');
-    const actual = this.parseResult(output);
+    const actual = parseResult(output, resultMarker);
     if (!actual.valid) return { result: this.failedTestCase(example, actual.raw), isError: true };
 
     return {
@@ -248,12 +250,17 @@ export class PistonClient {
     return JSON.parse(new TextDecoder().decode(responseBytes)) as IPistonResponse;
   }
 
-  private buildHarness(code: string, language: TCodingLanguage, args: unknown[]) {
+  private buildHarness(
+    code: string,
+    language: TCodingLanguage,
+    args: unknown[],
+    resultMarker: string
+  ) {
     const argsJson = JSON.stringify(args);
     if (language === 'python') {
       return {
         fileName: 'main.py',
-        content: `${code}\nimport json as __prepai_json\n__prepai_args = __prepai_json.loads(${JSON.stringify(argsJson)})\n__prepai_result = solution(*__prepai_args)\nprint('${RESULT_LINE_PREFIX}' + __prepai_json.dumps(__prepai_result, separators=(',', ':')))\n`,
+        content: `${code}\nimport json as __prepai_json\n__prepai_args = __prepai_json.loads(${JSON.stringify(argsJson)})\n__prepai_result = solution(*__prepai_args)\nprint('${resultMarker}' + __prepai_json.dumps(__prepai_result, separators=(',', ':')))\n`,
       };
     }
 
@@ -269,25 +276,8 @@ export class PistonClient {
     const sourcePrefix = language === 'typescript' ? '/// <reference lib="es2015" />\n' : '';
     return {
       fileName,
-      content: `${sourcePrefix}${code}\n${argsDeclaration}\nconst __prepai_result = ${solutionCall};\nconsole.log('${RESULT_LINE_PREFIX}' + JSON.stringify(__prepai_result));\n`,
+      content: `${sourcePrefix}${code}\n${argsDeclaration}\nconst __prepai_result = ${solutionCall};\nconsole.log('${resultMarker}' + JSON.stringify(__prepai_result));\n`,
     };
-  }
-
-  private parseResult(
-    output: string
-  ): { valid: true; value: unknown } | { valid: false; raw: string } {
-    const lines = output.split(/\r?\n/).filter(Boolean);
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-      const line = lines[index].startsWith(RESULT_LINE_PREFIX)
-        ? lines[index].slice(RESULT_LINE_PREFIX.length)
-        : lines[index];
-      try {
-        return { valid: true, value: JSON.parse(line) as unknown };
-      } catch {
-        continue;
-      }
-    }
-    return { valid: false, raw: output };
   }
 
   private stageOutput(stage: IPistonStage | undefined, field: 'stdout' | 'output' = 'output') {
@@ -313,3 +303,25 @@ export class PistonClient {
     return value;
   }
 }
+
+// A fresh marker per run stops submitted code from printing a fake result line and exiting early.
+const createResultMarker = (): string =>
+  `__PREPAI_RESULT_${randomBytes(RESULT_MARKER_NONCE_BYTES).toString('hex')}__:`;
+
+const parseResult = (
+  output: string,
+  resultMarker: string
+): { valid: true; value: unknown } | { valid: false; raw: string } => {
+  const resultLine = output
+    .split(/\r?\n/)
+    .reverse()
+    .find((line) => line.includes(resultMarker));
+  if (resultLine === undefined) return { valid: false, raw: output };
+
+  try {
+    const resultJson = resultLine.slice(resultLine.indexOf(resultMarker) + resultMarker.length);
+    return { valid: true, value: JSON.parse(resultJson) as unknown };
+  } catch {
+    return { valid: false, raw: output };
+  }
+};

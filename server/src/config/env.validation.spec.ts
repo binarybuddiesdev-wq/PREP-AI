@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { envSchema } from './env.validation.js';
 
+const productionBase = {
+  NODE_ENV: 'production',
+  DATABASE_URL: 'mongodb://localhost/prepai',
+  CLERK_SECRET_KEY: 'sk_live_secret',
+  CLERK_WEBHOOK_SECRET: 'whsec_secret',
+  CORS_ORIGIN: 'https://app.example.test',
+};
+
 describe('background worker environment validation', () => {
   it('keeps local test mode disabled by default and rejects it in production', () => {
     expect(
@@ -74,8 +82,7 @@ describe('background worker environment validation', () => {
 
   it('requires the restricted PostgreSQL worker URL in production even when jobs are disabled', () => {
     const base = {
-      NODE_ENV: 'production',
-      DATABASE_URL: 'mongodb://localhost/prepai',
+      ...productionBase,
       JOBS_WORKER_ENABLED: 'false',
     };
 
@@ -115,5 +122,60 @@ describe('background worker environment validation', () => {
     expect(() =>
       envSchema.parse({ NODE_ENV: 'test', EMAIL_UNSUBSCRIBE_SECRET: 'short' })
     ).toThrow();
+  });
+
+  describe('production safety', () => {
+    const production = {
+      ...productionBase,
+      POSTGRESQL_WORKER_URL: 'postgresql://worker@localhost/p',
+    };
+
+    it('accepts a fully configured production environment', () => {
+      expect(envSchema.safeParse(production).success).toBe(true);
+    });
+
+    it.each(['CLERK_SECRET_KEY', 'CLERK_WEBHOOK_SECRET'])('requires %s in production', (name) => {
+      const { [name]: _omitted, ...withoutSecret } = production as Record<string, string>;
+
+      expect(envSchema.safeParse(withoutSecret).success).toBe(false);
+      expect(envSchema.safeParse({ ...withoutSecret, NODE_ENV: 'development' }).success).toBe(true);
+    });
+
+    it.each([undefined, '*', ' ', 'https://app.example.test,*'])(
+      'rejects CORS_ORIGIN %j in production',
+      (corsOrigin) => {
+        expect(envSchema.safeParse({ ...production, CORS_ORIGIN: corsOrigin }).success).toBe(false);
+      }
+    );
+
+    it('accepts comma-separated explicit origins with surrounding spaces', () => {
+      expect(
+        envSchema.safeParse({
+          ...production,
+          CORS_ORIGIN: 'https://app.example.test, https://admin.example.test',
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('numeric bounds', () => {
+    it.each([
+      ['PORT', '0'],
+      ['PORT', '65536'],
+      ['PORT', '3000.5'],
+      ['REDIS_PORT', '-1'],
+      ['TRUST_PROXY_HOPS', '11'],
+      ['TRUST_PROXY_HOPS', '-1'],
+      ['THEORY_DAILY_SESSIONS_FREE', '0'],
+      ['THEORY_QUESTIONS_PER_SESSION_FREE', '2.5'],
+      ['CODING_DAILY_SOLVED_FREE', '-3'],
+    ])('rejects %s=%s', (name, value) => {
+      expect(envSchema.safeParse({ NODE_ENV: 'test', [name]: value }).success).toBe(false);
+    });
+
+    it('defaults the trusted proxy hop count to none', () => {
+      expect(envSchema.parse({ NODE_ENV: 'test' }).TRUST_PROXY_HOPS).toBe(0);
+      expect(envSchema.parse({ NODE_ENV: 'test', TRUST_PROXY_HOPS: '2' }).TRUST_PROXY_HOPS).toBe(2);
+    });
   });
 });

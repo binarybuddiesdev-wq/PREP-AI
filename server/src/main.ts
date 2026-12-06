@@ -7,14 +7,20 @@ import type { IncomingMessage } from 'node:http';
 import type { Http2ServerRequest } from 'node:http2';
 import { AppModule } from './app.module.js';
 import { configureApp } from './config/configure-app.js';
+import { trustProxyHopsSchema } from './config/env.validation.js';
+import { createTrustProxyPolicy } from './config/trust-proxy.js';
 import { assignRequestId } from './config/request-id.js';
 import { captureUnhandledException } from './telemetry/sentry.js';
+
+const REQUEST_BODY_LIMIT_BYTES = 10 * 1024 * 1024;
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({
-      bodyLimit: 10 * 1024 * 1024,
+      bodyLimit: REQUEST_BODY_LIMIT_BYTES,
+      // Trust only the configured number of proxy hops so rate limiting sees real client IPs.
+      trustProxy: createTrustProxyPolicy(trustProxyHopsSchema.parse(process.env.TRUST_PROXY_HOPS)),
       genReqId: (request: IncomingMessage | Http2ServerRequest) => assignRequestId(request),
     }),
     { bufferLogs: true, rawBody: true }

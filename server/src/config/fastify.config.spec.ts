@@ -61,4 +61,25 @@ describe('registerFastifyPlugins', () => {
     expect(rateLimitOptions?.max({ url: '/api/v1/topics' })).toBe(100);
     expect(app.register).toHaveBeenCalledWith(multipart, expect.any(Object));
   });
+
+  it('allows only the trimmed configured origins in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('CORS_ORIGIN', ' https://app.example.test , https://admin.example.test ,');
+    const app = {
+      register: vi.fn().mockResolvedValue(undefined),
+    } as unknown as NestFastifyApplication;
+
+    try {
+      await registerFastifyPlugins(app, { status: 'ready' } as never);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(app.register).toHaveBeenCalledWith(
+      fastifyCors,
+      expect.objectContaining({
+        origin: ['https://app.example.test', 'https://admin.example.test'],
+      })
+    );
+  });
 });

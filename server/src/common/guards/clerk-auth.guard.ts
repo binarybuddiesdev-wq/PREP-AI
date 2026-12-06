@@ -13,11 +13,17 @@ import { USER_DATABASE_UNAVAILABLE } from '@/common/constants/api.constants.js';
 import { PrismaService } from '@/prisma/prisma.service.js';
 import { MetricsService } from '@/modules/metrics/metrics.service.js';
 import { isLocalTestModeRequested } from '@/common/utils/local-test-mode.js';
+import { parseCommaSeparatedList } from '@/common/utils/comma-separated-list.js';
 
 const USER_LOOKUP_TIMEOUT_MS = 4_000;
+const BEARER_AUTHORIZATION_PATTERN = /^Bearer\s+(\S+)$/i;
+
+type ClerkClient = ReturnType<typeof createClerkClient>;
 
 @Injectable()
 export class ClerkAuthGuard implements CanActivate {
+  private clerkClient?: ClerkClient;
+
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
@@ -42,21 +48,21 @@ export class ClerkAuthGuard implements CanActivate {
       throw new UnauthorizedException('Missing authorization header');
     }
 
-    const [type, token] = authorization.split(' ');
-    if (type !== 'Bearer' || !token) {
+    const token = BEARER_AUTHORIZATION_PATTERN.exec(authorization)?.[1];
+    if (!token) {
       this.metrics.recordClerkAuthFailure('invalid_header');
       throw new UnauthorizedException('Invalid authorization header format');
     }
 
-    const secretKey = this.config.get<string>('CLERK_SECRET_KEY');
-    if (!secretKey) {
-      throw new ServiceUnavailableException('Authentication is not configured on this server');
-    }
-    const client = createClerkClient({ secretKey });
+    const client = this.getClerkClient();
+    const authorizedParties = this.getAuthorizedParties();
     let payload;
 
     try {
-      payload = await client.verifyToken(token);
+      payload = await client.verifyToken(
+        token,
+        authorizedParties.length > 0 ? { authorizedParties } : undefined
+      );
     } catch {
       this.metrics.recordClerkAuthFailure('invalid_token');
       throw new UnauthorizedException('Invalid session token');
@@ -88,11 +94,26 @@ export class ClerkAuthGuard implements CanActivate {
 
     request.user = {
       id: clerkUserId,
-      email: user?.email ?? ((payload as Record<string, unknown>).email as string) ?? '',
+      email: user?.email ?? readTokenEmail(payload),
       role: user?.role ?? 'USER',
       localTestMode: isLocalTestModeRequested(this.config, request.headers['x-prepai-test-mode']),
     };
     return true;
+  }
+
+  private getClerkClient(): ClerkClient {
+    if (this.clerkClient) return this.clerkClient;
+
+    const secretKey = this.config.get<string>('CLERK_SECRET_KEY');
+    if (!secretKey) {
+      throw new ServiceUnavailableException('Authentication is not configured on this server');
+    }
+    this.clerkClient = createClerkClient({ secretKey });
+    return this.clerkClient;
+  }
+
+  private getAuthorizedParties(): string[] {
+    return parseCommaSeparatedList(this.config.get<string>('CLERK_AUTHORIZED_PARTIES'));
   }
 }
 
@@ -102,6 +123,11 @@ class UserLookupTimeoutError extends Error {
     this.name = 'UserLookupTimeoutError';
   }
 }
+
+const readTokenEmail = (payload: object): string => {
+  const email = (payload as { email?: unknown }).email;
+  return typeof email === 'string' ? email : '';
+};
 
 const isMongoServerUnavailable = (error: unknown): boolean => {
   if (typeof error !== 'object' || error === null || !('code' in error)) return false;

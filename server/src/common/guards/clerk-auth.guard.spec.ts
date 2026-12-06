@@ -17,17 +17,15 @@ describe('ClerkAuthGuard', () => {
   let guard: ClerkAuthGuard;
   let findUnique: ReturnType<typeof vi.fn>;
   const metrics = { recordClerkAuthFailure: vi.fn() };
-  const config = {
-    get: vi.fn((key: string): unknown =>
-      key === 'CLERK_SECRET_KEY'
-        ? 'sk_test_secret'
-        : key === 'NODE_ENV'
-          ? 'development'
-          : key === 'LOCAL_TEST_MODE_ENABLED'
-            ? true
-            : undefined
-    ),
-  };
+  const developmentConfig = (key: string): unknown =>
+    key === 'CLERK_SECRET_KEY'
+      ? 'sk_test_secret'
+      : key === 'NODE_ENV'
+        ? 'development'
+        : key === 'LOCAL_TEST_MODE_ENABLED'
+          ? true
+          : undefined;
+  const config = { get: vi.fn(developmentConfig) };
 
   const createContext = (
     headers: Record<string, unknown> = { authorization: 'Bearer valid-token' }
@@ -48,6 +46,7 @@ describe('ClerkAuthGuard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     metrics.recordClerkAuthFailure.mockReset();
+    config.get.mockImplementation(developmentConfig);
     verifyTokenMock.mockResolvedValue({ sub: 'user_123' });
     findUnique = vi.fn().mockResolvedValue({ email: 'user@example.com', role: 'USER' });
     guard = new ClerkAuthGuard(
@@ -63,7 +62,7 @@ describe('ClerkAuthGuard', () => {
     findUnique.mockRejectedValue(databaseError);
 
     await expect(guard.canActivate(createContext())).rejects.toBe(databaseError);
-    expect(verifyTokenMock).toHaveBeenCalledWith('valid-token');
+    expect(verifyTokenMock).toHaveBeenCalledWith('valid-token', undefined);
   });
 
   it('activates the separate test flag without changing the authenticated role', async () => {
@@ -83,7 +82,7 @@ describe('ClerkAuthGuard', () => {
 
   it('silently ignores a test-mode header when the development gate is disabled', async () => {
     config.get.mockImplementation((key: string) =>
-      key === 'CLERK_SECRET_KEY' ? 'sk_test_secret' : key === 'NODE_ENV' ? 'production' : true
+      key === 'NODE_ENV' ? 'production' : developmentConfig(key)
     );
     const context = createContext({
       authorization: 'Bearer valid-token',
@@ -145,5 +144,57 @@ describe('ClerkAuthGuard', () => {
 
     expect(metrics.recordClerkAuthFailure).toHaveBeenNthCalledWith(1, 'missing_header');
     expect(metrics.recordClerkAuthFailure).toHaveBeenNthCalledWith(2, 'invalid_header');
+  });
+
+  it('passes the configured authorized parties to Clerk token verification', async () => {
+    config.get.mockImplementation((key: string) =>
+      key === 'CLERK_AUTHORIZED_PARTIES'
+        ? 'https://app.example.test, https://admin.example.test'
+        : developmentConfig(key)
+    );
+
+    await guard.canActivate(createContext());
+
+    expect(verifyTokenMock).toHaveBeenCalledWith('valid-token', {
+      authorizedParties: ['https://app.example.test', 'https://admin.example.test'],
+    });
+  });
+
+  it('creates the Clerk client once and reuses it across requests', async () => {
+    await guard.canActivate(createContext());
+    await guard.canActivate(createContext());
+
+    expect(createClerkClientMock).toHaveBeenCalledOnce();
+    expect(createClerkClientMock).toHaveBeenCalledWith({ secretKey: 'sk_test_secret' });
+  });
+
+  it('returns service unavailable when authentication is not configured', async () => {
+    config.get.mockReturnValue(undefined);
+
+    await expect(guard.canActivate(createContext())).rejects.toBeInstanceOf(
+      ServiceUnavailableException
+    );
+    expect(verifyTokenMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a string token claim', { sub: 'user_456', email: 'claim@example.com' }, 'claim@example.com'],
+    ['a non-string token claim', { sub: 'user_456', email: 42 }, ''],
+    ['no token claim', { sub: 'user_456' }, ''],
+  ])('falls back to %s when no local user exists', async (_name, payload, expectedEmail) => {
+    findUnique.mockResolvedValue(null);
+    verifyTokenMock.mockResolvedValue(payload);
+    const context = createContext();
+
+    await guard.canActivate(context);
+
+    expect(context.request.user).toMatchObject({ id: 'user_456', email: expectedEmail });
+  });
+
+  it('accepts a case-insensitive Bearer scheme', async () => {
+    await expect(
+      guard.canActivate(createContext({ authorization: 'bearer valid-token' }))
+    ).resolves.toBe(true);
+    expect(verifyTokenMock).toHaveBeenCalledWith('valid-token', undefined);
   });
 });

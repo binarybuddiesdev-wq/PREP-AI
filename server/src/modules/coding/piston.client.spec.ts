@@ -16,6 +16,18 @@ describe('PistonClient', () => {
   const pistonResponse = (body: unknown, status = 200) =>
     new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
 
+  const extractResultMarker = (init: RequestInit): string => {
+    const [marker] = String(init.body).match(/__PREPAI_RESULT_[0-9a-f]{32}__:/) ?? [];
+    if (!marker) throw new Error('The harness did not include a result marker');
+    return marker;
+  };
+
+  // Answers a Piston call with stdout that carries the per-run result marker from the request.
+  const echoResult =
+    (resultJson: string, { before = '' }: { before?: string } = {}) =>
+    async (_url: string, init: RequestInit) =>
+      pistonSuccess(`${before}${extractResultMarker(init)}${resultJson}\n`);
+
   const pistonSuccess = (stdout: string) =>
     pistonResponse({
       language: 'javascript',
@@ -43,8 +55,8 @@ describe('PistonClient', () => {
     ['python', 'python'],
   ])('runs %s through the allowlisted Piston runtime', async (language, pistonLanguage) => {
     fetchMock
-      .mockResolvedValueOnce(pistonSuccess('[0,1]\n'))
-      .mockResolvedValueOnce(pistonSuccess('[1,2]\n'));
+      .mockImplementationOnce(echoResult('[0,1]'))
+      .mockImplementationOnce(echoResult('[1,2]'));
 
     const result = await client.execute(
       'function solution(nums, target) { return [0, 1]; }',
@@ -107,8 +119,8 @@ describe('PistonClient', () => {
 
   it('builds a Python harness without accepting client-controlled harness options', async () => {
     fetchMock
-      .mockResolvedValueOnce(pistonSuccess('[0,1]\n'))
-      .mockResolvedValueOnce(pistonSuccess('[1,2]\n'));
+      .mockImplementationOnce(echoResult('[0,1]'))
+      .mockImplementationOnce(echoResult('[1,2]'));
 
     await client.execute('def solution(nums, target): return [0, 1]', 'python', examples);
 
@@ -122,8 +134,8 @@ describe('PistonClient', () => {
 
   it('reports a wrong answer when output differs from the expected JSON value', async () => {
     fetchMock
-      .mockResolvedValueOnce(pistonSuccess('[0,1]\n'))
-      .mockResolvedValueOnce(pistonSuccess('[0,2]\n'));
+      .mockImplementationOnce(echoResult('[0,1]'))
+      .mockImplementationOnce(echoResult('[0,2]'));
 
     const result = await client.execute(
       'function solution() { return [0, 1]; }',
@@ -165,11 +177,43 @@ describe('PistonClient', () => {
   });
 
   it('finds the last structured result after non-JSON stdout lines', async () => {
-    fetchMock.mockResolvedValueOnce(pistonSuccess('debug output\n__PREPAI_RESULT__[0,1]\n'));
+    fetchMock.mockImplementationOnce(echoResult('[0,1]', { before: 'debug output\n' }));
 
     await expect(
       client.execute('function solution() { return [0, 1]; }', 'javascript', [examples[0]])
     ).resolves.toMatchObject({ status: 'accepted', testCasesPassed: 1 });
+  });
+
+  it('finds the result marker after output that has no trailing newline', async () => {
+    fetchMock.mockImplementationOnce(echoResult('[0,1]', { before: 'partial line' }));
+
+    await expect(
+      client.execute('function solution() { return [0, 1]; }', 'javascript', [examples[0]])
+    ).resolves.toMatchObject({ status: 'accepted' });
+  });
+
+  it.each([
+    ['an unmarked JSON line', '[0,1]\n'],
+    ['a guessed fixed marker', '__PREPAI_RESULT__[0,1]\n'],
+    ['a marker with the wrong nonce', '__PREPAI_RESULT_0123456789abcdef0123456789abcdef__:[0,1]\n'],
+  ])('does not accept %s printed before an early exit', async (_name, stdout) => {
+    fetchMock.mockResolvedValueOnce(pistonSuccess(stdout));
+
+    await expect(
+      client.execute('console.log("[0,1]"); process.exit(0);', 'javascript', [examples[0]])
+    ).resolves.toMatchObject({ status: 'error', testCasesPassed: 0 });
+  });
+
+  it('uses a different result marker for every run', async () => {
+    fetchMock.mockImplementation(echoResult('[0,1]'));
+
+    await client.execute('function solution() { return [0, 1]; }', 'javascript', [examples[0]]);
+    await client.execute('function solution() { return [0, 1]; }', 'javascript', [examples[0]]);
+
+    const [firstMarker, secondMarker] = fetchMock.mock.calls.map(([, init]) =>
+      extractResultMarker(init as RequestInit)
+    );
+    expect(firstMarker).not.toBe(secondMarker);
   });
 
   it.each([null, 'invalid response', [], 42])(
@@ -280,7 +324,7 @@ describe('PistonClient', () => {
   });
 
   it('uses one deadline for the whole example batch', async () => {
-    fetchMock.mockResolvedValue(pistonSuccess('[0,1]\n'));
+    fetchMock.mockImplementation(echoResult('[0,1]'));
     const clock = vi.spyOn(Date, 'now');
     clock.mockReturnValueOnce(1_000).mockReturnValueOnce(1_000).mockReturnValueOnce(16_001);
 
@@ -311,7 +355,7 @@ describe('PistonClient', () => {
       return fallback;
     });
     client = new PistonClient(config as unknown as ConfigService, metrics as never);
-    fetchMock.mockResolvedValue(pistonSuccess('[0,1]\n'));
+    fetchMock.mockImplementation(echoResult('[0,1]'));
 
     await expect(
       client.execute('function solution() { return [0, 1]; }', 'javascript', [examples[0]])
@@ -326,7 +370,7 @@ describe('PistonClient', () => {
       return fallback;
     });
     client = new PistonClient(config as unknown as ConfigService, metrics as never);
-    fetchMock.mockResolvedValue(pistonSuccess('[0,1]\n'));
+    fetchMock.mockImplementation(echoResult('[0,1]'));
 
     await expect(
       client.execute('function solution() { return [0, 1]; }', 'javascript', [examples[0]])

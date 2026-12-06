@@ -9,3 +9,4 @@ export * from './quota-keys.js';
 export { requireUserRole } from './require-user-role.js';
 export { getPdfLimits, PDF_LIMIT_DEFAULTS } from './pdf-limits.js';
 export type { IPdfLimits } from './pdf-limits.js';
+export { parseCommaSeparatedList } from './comma-separated-list.js';
