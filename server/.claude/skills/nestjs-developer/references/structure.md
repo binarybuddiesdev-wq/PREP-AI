@@ -26,7 +26,7 @@ server/src/
 │   ├── guards/                       # ClerkAuthGuard, RolesGuard
 │   ├── interceptors/                 # TransformInterceptor
 │   ├── filters/                      # GlobalExceptionFilter (global)
-│   ├── middleware/                   # SanitizeMiddleware, LoggerMiddleware
+│   ├── middleware/                   # LoggerMiddleware
 │   ├── pipes/                       # ZodValidationPipe
 │   ├── decorators/                  # @Public, @Roles, @CurrentUser
 │   ├── utils/                       # role-limits, helpers
@@ -90,7 +90,7 @@ These are global infra. The procedure:
 - Guard: `server/src/common/guards/clerk-auth.guard.ts`
 - Interceptor: `server/src/common/interceptors/transform.interceptor.ts`
 - Filter: `server/src/common/filters/http-exception.filter.ts`
-- Middleware: `server/src/common/middleware/sanitize.middleware.ts`
+- Middleware: `server/src/common/middleware/logger.middleware.ts`
 - Pipe: `server/src/common/pipes/zod-validation.pipe.ts`
 - Decorator: `server/src/common/decorators/roles.decorator.ts`
 

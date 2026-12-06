@@ -11,8 +11,6 @@ HTTP request
   ↓
 Fastify (body parsing, CORS, helmet)
   ↓
-SanitizeMiddleware (global)         — strips dangerous keys
-  ↓
 ClerkAuthGuard                      — verifies Bearer token, attaches request.user
   ↓
 RolesGuard                          — checks @Roles metadata
