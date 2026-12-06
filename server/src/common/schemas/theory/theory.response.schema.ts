@@ -53,6 +53,15 @@ export const theoryAnswerDataSchema = {
     userAnswer: { type: 'string' },
     aiScore: { type: 'number', nullable: true },
     aiFeedback: { type: 'string', nullable: true },
+    feedbackDetails: {
+      type: 'object',
+      nullable: true,
+      properties: {
+        strengths: { type: 'array', items: { type: 'string' } },
+        gaps: { type: 'array', items: { type: 'string' } },
+        missingConcepts: { type: 'array', items: { type: 'string' } },
+      },
+    },
     evaluationProvider: { type: 'string', enum: ['nvidia', 'groq'], nullable: true },
     evaluationModel: { type: 'string', nullable: true },
     evaluationPromptVersion: { type: 'string', nullable: true },

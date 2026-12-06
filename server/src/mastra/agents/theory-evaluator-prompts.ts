@@ -55,13 +55,21 @@ ${JSON.stringify(
   },
 };
 
+const theoryEvaluatorPromptV4: TheoryEvaluatorPrompt = {
+  ...theoryEvaluatorPromptV3,
+  instructions: `${theoryEvaluatorPromptV3.instructions}
+
+Also break the evaluation down: "strengths" lists what the candidate got right, "gaps" lists what is wrong, vague or incomplete, and "missingConcepts" lists short names of the key concepts the candidate did not mention (for example "event loop" or "database index"). Each list has at most 5 short items and may be empty.`,
+};
+
 export const THEORY_EVALUATOR_PROMPTS = {
   'theory-evaluator-v1': theoryEvaluatorPromptV1,
   'theory-evaluator-v2': theoryEvaluatorPromptV2,
   'theory-evaluator-v3': theoryEvaluatorPromptV3,
+  'theory-evaluator-v4': theoryEvaluatorPromptV4,
 } as const satisfies Record<string, TheoryEvaluatorPrompt>;
 
-export const THEORY_EVALUATOR_PROMPT_VERSION = 'theory-evaluator-v3';
+export const THEORY_EVALUATOR_PROMPT_VERSION = 'theory-evaluator-v4';
 
 export function getTheoryEvaluatorPrompt(version: string): TheoryEvaluatorPrompt {
   const prompt = THEORY_EVALUATOR_PROMPTS[version as keyof typeof THEORY_EVALUATOR_PROMPTS];

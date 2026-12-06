@@ -6,7 +6,13 @@ export interface ITheoryEvaluationJobData extends ITraceableJobData {
   requestId?: string;
 }
 
-export interface ITheoryEvaluationResult {
+export interface ITheoryFeedbackDetails {
+  strengths: string[];
+  gaps: string[];
+  missingConcepts: string[];
+}
+
+export interface ITheoryEvaluationResult extends ITheoryFeedbackDetails {
   score: number;
   feedback: string;
 }

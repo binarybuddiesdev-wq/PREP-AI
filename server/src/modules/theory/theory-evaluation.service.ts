@@ -28,7 +28,11 @@ import { TheoryAiTokenBudgetService } from './theory-ai-token-budget.service.js'
 import { MetricsService } from '../metrics/metrics.service.js';
 
 const MAX_THEORY_EVALUATION_FEEDBACK_LENGTH = 2000;
-const MAX_THEORY_EVALUATION_OUTPUT_TOKENS = 512;
+const MAX_THEORY_EVALUATION_OUTPUT_TOKENS = 768;
+const MAX_FEEDBACK_ITEMS = 5;
+const MAX_FEEDBACK_ITEM_LENGTH = 200;
+
+const feedbackItemsSchema = z.array(z.string()).default([]);
 
 const theoryAnswerEvalSchema = z.object({
   score: z.number().min(0).max(10).describe('Score from 0 to 10 evaluating the answer quality'),
@@ -36,11 +40,17 @@ const theoryAnswerEvalSchema = z.object({
     .string()
     .max(MAX_THEORY_EVALUATION_FEEDBACK_LENGTH)
     .describe('Constructive feedback on the answer'),
+  strengths: feedbackItemsSchema.describe('What the candidate got right'),
+  gaps: feedbackItemsSchema.describe('What is wrong, vague or incomplete'),
+  missingConcepts: feedbackItemsSchema.describe('Short names of key concepts the answer missed'),
 });
 
 const theoryEvaluationFallback: ITheoryEvaluationResult = {
   score: 5,
   feedback: 'Unable to evaluate answer at this time.',
+  strengths: [],
+  gaps: [],
+  missingConcepts: [],
 };
 
 @Injectable()
@@ -212,6 +222,11 @@ export class TheoryEvaluationService {
           status: 'completed',
           aiScore: Math.max(0, Math.min(10, result.score)),
           aiFeedback: result.feedback,
+          feedbackDetails: {
+            strengths: normalizeFeedbackItems(result.strengths),
+            gaps: normalizeFeedbackItems(result.gaps),
+            missingConcepts: normalizeFeedbackItems(result.missingConcepts),
+          },
           evaluationProvider: provider,
           evaluationModel: defaultModel[provider](),
           evaluationPromptVersion: THEORY_EVALUATOR_PROMPT_VERSION,
@@ -304,6 +319,13 @@ export function estimateTheoryEvaluationTokenReservation(
   const inputByteAllowance =
     Buffer.byteLength(prompt, 'utf8') + Buffer.byteLength(instructions, 'utf8');
   return inputByteAllowance + MAX_THEORY_EVALUATION_OUTPUT_TOKENS + 256;
+}
+
+function normalizeFeedbackItems(items: string[]): string[] {
+  return items
+    .map((item) => item.trim().slice(0, MAX_FEEDBACK_ITEM_LENGTH))
+    .filter((item) => item.length > 0)
+    .slice(0, MAX_FEEDBACK_ITEMS);
 }
 
 function readTotalTokens(usage: unknown): number | undefined {

@@ -197,6 +197,7 @@ Persist a user's answer and queue AI evaluation. The response returns immediatel
     "userAnswer": "useEffect runs after the browser paints the screen, while useLayoutEffect runs synchronously before the browser repaints...",
     "aiScore": null,
     "aiFeedback": null,
+    "feedbackDetails": null,
     "evaluationProvider": null,
     "evaluationModel": null,
     "evaluationPromptVersion": null,
@@ -246,9 +247,14 @@ Fetch the persisted answer and evaluation lifecycle. Poll while `status` is `que
     "userAnswer": "useEffect runs after the browser paints...",
     "aiScore": 8.5,
     "aiFeedback": "Good answer. Consider adding examples.",
+    "feedbackDetails": {
+      "strengths": ["Correct timing difference"],
+      "gaps": ["No example of when to prefer useLayoutEffect"],
+      "missingConcepts": ["layout thrashing"]
+    },
     "evaluationProvider": "nvidia",
     "evaluationModel": "meta/llama-3.1-8b-instruct",
-    "evaluationPromptVersion": "theory-evaluator-v1",
+    "evaluationPromptVersion": "theory-evaluator-v4",
     "status": "completed",
     "failureMessage": null,
     "timeTaken": 120,

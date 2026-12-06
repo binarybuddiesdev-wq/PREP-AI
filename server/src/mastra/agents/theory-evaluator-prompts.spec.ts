@@ -20,7 +20,7 @@ describe('theory evaluator prompt registry', () => {
     const question = 'How should I contact learner@example.com?';
     const answer = 'Call me at +1 415 555 2671.';
 
-    expect(THEORY_EVALUATOR_PROMPT_VERSION).toBe('theory-evaluator-v3');
+    expect(THEORY_EVALUATOR_PROMPT_VERSION).toBe('theory-evaluator-v4');
     expect(currentTheoryEvaluatorPrompt.buildPrompt({ question, answer })).toContain(
       '[REDACTED_EMAIL]'
     );
@@ -54,6 +54,7 @@ describe('theory evaluator prompt registry', () => {
       currentTheoryEvaluatorPrompt.buildPrompt({ question: 'Q', answer: 'A', referenceAnswer: ' ' })
     ).not.toContain('reference_answer');
     expect(currentTheoryEvaluatorPrompt.instructions).toContain('trusted expert answer');
+    expect(currentTheoryEvaluatorPrompt.instructions).toContain('missingConcepts');
   });
 
   it('rejects unknown prompt versions instead of silently falling back', () => {

@@ -103,7 +103,13 @@ describe('TheoryEvaluationService', () => {
     vi.stubEnv('LLM_PROVIDER', 'nvidia');
     vi.stubEnv('NVIDIA_API_KEY', 'test-key');
     mockGenerate.mockResolvedValue({
-      object: { score: 8, feedback: 'Clear answer.' },
+      object: {
+        score: 8,
+        feedback: 'Clear answer.',
+        strengths: ['  Correct definition  ', ''],
+        gaps: ['x'.repeat(300)],
+        missingConcepts: ['a', 'b', 'c', 'd', 'e', 'f'],
+      },
       text: '{}',
       usage: Promise.resolve({ totalTokens: 640 }),
     });
@@ -117,6 +123,11 @@ describe('TheoryEvaluationService', () => {
         status: 'completed',
         aiScore: 8,
         aiFeedback: 'Clear answer.',
+        feedbackDetails: {
+          strengths: ['Correct definition'],
+          gaps: ['x'.repeat(200)],
+          missingConcepts: ['a', 'b', 'c', 'd', 'e'],
+        },
         evaluationProvider: 'nvidia',
         evaluationModel: 'nvidia/nemotron-3.5-bolt-e4b',
         evaluationPromptVersion: THEORY_EVALUATOR_PROMPT_VERSION,
@@ -130,7 +141,7 @@ describe('TheoryEvaluationService', () => {
         inputProcessors: [
           expect.objectContaining({ id: 'prompt-injection-detector', provider: 'nvidia' }),
         ],
-        modelSettings: { maxOutputTokens: 512 },
+        modelSettings: { maxOutputTokens: 768 },
       })
     );
     expect(mockTokenBudget.reserve).toHaveBeenCalledWith(

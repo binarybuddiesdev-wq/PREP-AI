@@ -95,6 +95,7 @@ model TheoryAnswer {
   userAnswer              String
   aiScore                 Float?
   aiFeedback              String?
+  feedbackDetails         Json?
   evaluationProvider      String?
   evaluationModel         String?
   evaluationPromptVersion String?
