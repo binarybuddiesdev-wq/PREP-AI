@@ -7,7 +7,7 @@ import {
   THEORY_EVALUATION_UNAVAILABLE,
   THEORY_AI_TOKEN_BUDGET_REACHED,
 } from '@/common/constants/api.constants.js';
-import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
+import { PrismaPostgresqlService, PrismaService } from '@/prisma/prisma.service.js';
 import { mastra } from '../../mastra/mastra.config.js';
 import { chatWithFailover, defaultModel, getModel } from '../../mastra/providers.js';
 import {
@@ -49,7 +49,8 @@ export class TheoryEvaluationService {
     private readonly postgres: PrismaPostgresqlService,
     @InjectPinoLogger(TheoryEvaluationService.name) private readonly logger: PinoLogger,
     private readonly tokenBudget: TheoryAiTokenBudgetService,
-    private readonly metrics: MetricsService
+    private readonly metrics: MetricsService,
+    private readonly prisma: PrismaService
   ) {}
 
   async evaluate(answerId: string): Promise<void> {
@@ -73,6 +74,7 @@ export class TheoryEvaluationService {
     const prompt = currentTheoryEvaluatorPrompt.buildPrompt({
       question: answer.questionText,
       answer: answer.userAnswer,
+      referenceAnswer: await this.loadReferenceAnswer(answerId, answer.questionId),
     });
     const estimatedTokens = estimateTheoryEvaluationTokenReservation(
       prompt,
@@ -225,6 +227,26 @@ export class TheoryEvaluationService {
       throw new Error(`Theory answer ${answerId} could not transition to completed`);
     }
     this.logger.info({ answerId }, 'Theory answer evaluation completed');
+  }
+
+  private async loadReferenceAnswer(
+    answerId: string,
+    questionId: string | null
+  ): Promise<string | null> {
+    if (!questionId) return null;
+    try {
+      const question = await this.prisma.question.findUnique({
+        where: { id: questionId },
+        select: { referenceAnswer: true },
+      });
+      return question?.referenceAnswer ?? null;
+    } catch (error: unknown) {
+      this.logger.warn(
+        { answerId, questionId, err: error },
+        'Could not load the reference answer; grading without it'
+      );
+      return null;
+    }
   }
 
   async markFailed(answerId: string): Promise<void> {

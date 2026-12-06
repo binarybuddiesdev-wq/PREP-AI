@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { afterEach } from 'vitest';
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
+import { PrismaPostgresqlService, PrismaService } from '@/prisma/prisma.service.js';
 import { THEORY_EVALUATOR_PROMPT_VERSION } from '../../mastra/agents/theory-evaluator-agent.js';
 import { TheoryEvaluationService } from './theory-evaluation.service.js';
 import { TheoryAiTokenBudgetService } from './theory-ai-token-budget.service.js';
@@ -45,7 +45,8 @@ describe('TheoryEvaluationService', () => {
     metrics = new MetricsService({
       incrementMetricCounter: vi.fn().mockResolvedValue(1),
       getMetricCounter: vi.fn().mockResolvedValue(1),
-    } as never)
+    } as never),
+    prisma: unknown = { question: { findUnique: vi.fn().mockResolvedValue(null) } }
   ) => {
     const database = postgres as Record<string, unknown>;
     database['withWorkerJobContext'] ??= async (
@@ -64,7 +65,8 @@ describe('TheoryEvaluationService', () => {
       postgres as PrismaPostgresqlService,
       logger as never,
       mockTokenBudget as unknown as TheoryAiTokenBudgetService,
-      metrics
+      metrics,
+      prisma as PrismaService
     );
   };
 
@@ -627,5 +629,59 @@ describe('TheoryEvaluationService', () => {
     );
     expect(mockGenerate).not.toHaveBeenCalled();
     expect(postgres.client_.theoryAnswer.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  describe('reference answer grading', () => {
+    const gradeAnswer = async (prisma: unknown) => {
+      const postgres = {
+        client_: {
+          theoryAnswer: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: 'answer_001',
+              session: { userId: 'user_001' },
+              status: 'queued',
+              questionId: 'question_001',
+              questionText: 'What is React?',
+              userAnswer: 'A UI library',
+            }),
+            updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          },
+        },
+      };
+      const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      vi.stubEnv('LLM_PROVIDER', 'nvidia');
+      vi.stubEnv('NVIDIA_API_KEY', 'test-key');
+      mockGenerate.mockResolvedValue({
+        object: { score: 8, feedback: 'Clear answer.' },
+        text: '{}',
+        usage: Promise.resolve({ totalTokens: 640 }),
+      });
+      await createService(postgres, logger, undefined, prisma).evaluate('answer_001');
+      return { logger, prompt: mockGenerate.mock.calls[0]?.[0] as string };
+    };
+
+    it('sends the stored reference answer to the evaluator', async () => {
+      const findUnique = vi.fn().mockResolvedValue({ referenceAnswer: 'A UI library by Meta' });
+
+      const { prompt } = await gradeAnswer({ question: { findUnique } });
+
+      expect(findUnique).toHaveBeenCalledWith({
+        where: { id: 'question_001' },
+        select: { referenceAnswer: true },
+      });
+      expect(prompt).toContain('"reference_answer":"A UI library by Meta"');
+    });
+
+    it('grades without a reference answer and warns when the lookup fails', async () => {
+      const findUnique = vi.fn().mockRejectedValue(new Error('mongo down'));
+
+      const { logger, prompt } = await gradeAnswer({ question: { findUnique } });
+
+      expect(prompt).not.toContain('reference_answer');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ answerId: 'answer_001', questionId: 'question_001' }),
+        'Could not load the reference answer; grading without it'
+      );
+    });
   });
 });
