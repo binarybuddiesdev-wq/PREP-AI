@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
-import { PaymentsService } from '../../src/modules/payments/payments.service.js';
+import { createPaymentsServices } from '../support/create-payments-services.js';
 import { RazorpayProvider } from '../../src/modules/payments/razorpay-provider.js';
 import {
   connectIsolationTestDatabases,
@@ -52,7 +52,7 @@ describe('Razorpay refund persistence and idempotency', () => {
       status: 'pending',
       created_at: Math.floor(Date.now() / 1000),
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       database!.mongo,
       database!.postgresProvider,
       provider,
@@ -99,7 +99,7 @@ describe('Razorpay refund persistence and idempotency', () => {
     const oldDate = new Date('2018-01-01T00:00:00.000Z');
     const now = new Date();
     const provider = new RazorpayProvider({ get: () => undefined } as unknown as ConfigService);
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       database!.mongo,
       database!.postgresProvider,
       provider,
@@ -188,7 +188,7 @@ describe('Razorpay refund persistence and idempotency', () => {
       .spyOn(provider, 'refundPayment')
       .mockRejectedValue(new Error('temporary provider failure'));
     vi.spyOn(provider, 'fetchRefundsForPayment').mockResolvedValue([]);
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       database!.mongo,
       database!.postgresProvider,
       provider,

@@ -60,7 +60,7 @@ Backlog, not precedent: `common/guards/clerk-auth.guard.ts`, `config/` and `pris
 
 ## Naming
 
-Suffix every NestJS artefact with its role, in PascalCase: `TopicController`, `TopicService`, `TopicModule`, `ClerkAuthGuard`, `TransformInterceptor`, `ZodValidationPipe`, `LoggerMiddleware`; DTOs end in `Dto` (`CreateTopicDto`); decorators are applied as `@Public()`, `@Roles()`, `@CurrentUser()`. Files are kebab-case with the role: `topic.service.ts`, `create-topic.dto.ts`, `topic.controller.spec.ts`.
+Suffix every NestJS artefact with its role, in PascalCase: `TopicController`, `TopicService`, `TopicModule`, `ClerkAuthGuard`, `TransformInterceptor`, `ZodValidationPipe`; DTOs end in `Dto` (`CreateTopicDto`); decorators are applied as `@Public()`, `@Roles()`, `@CurrentUser()`. Files are kebab-case with the role: `topic.service.ts`, `create-topic.dto.ts`, `topic.controller.spec.ts`.
 
 ## Task → reference
 

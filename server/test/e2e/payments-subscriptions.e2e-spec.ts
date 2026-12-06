@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
-import { PaymentsService } from '../../src/modules/payments/payments.service.js';
+import { createPaymentsServices } from '../support/create-payments-services.js';
 import { RazorpayProvider } from '../../src/modules/payments/razorpay-provider.js';
 import {
   connectIsolationTestDatabases,
@@ -61,7 +61,7 @@ describe('Razorpay subscription persistence and role projection', () => {
     });
     const fetchSubscription = vi.spyOn(provider, 'fetchSubscription').mockResolvedValue(remote);
     const jobs = { enqueue: vi.fn().mockResolvedValue('job_1') };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       database!.mongo,
       database!.postgresProvider,
       provider,

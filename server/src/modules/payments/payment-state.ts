@@ -31,3 +31,8 @@ export function hasPaidAccess(
     currentEnd > now
   );
 }
+
+export function resolveEntitledRole(currentRole: string, hasPaid: boolean): string {
+  if (hasPaid) return currentRole === 'ADMIN' ? 'ADMIN' : 'PREMIUM';
+  return currentRole === 'PREMIUM' ? 'USER' : currentRole;
+}

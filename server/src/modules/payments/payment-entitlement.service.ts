@@ -1,0 +1,107 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@/generated/postgresql-client/index.js';
+import { PrismaPostgresqlService, PrismaService } from '@/prisma/prisma.service.js';
+import { appendAuditLog, asAuditLogClient } from '@/modules/audit/audit-log.service.js';
+import { isUniqueViolation } from '@/common/utils/prisma-errors.js';
+import { hasPaidAccess, resolveEntitledRole } from './payment-state.js';
+import { runWithUserLock } from './payment-user-lock.js';
+
+interface IEntitlementProjection {
+  hasPaid: boolean;
+  latestPeriodEnd: string | undefined;
+}
+
+@Injectable()
+export class PaymentEntitlementService {
+  constructor(
+    private readonly mongo: PrismaService,
+    private readonly postgres: PrismaPostgresqlService
+  ) {}
+
+  async projectUserEntitlement(userId: string, workerOperationId?: string): Promise<void> {
+    await runWithUserLock(this.postgres, { userId, workerOperationId }, async (tx) => {
+      const projection = await this.calculateProjection(userId, tx);
+      await this.applyProjection(userId, projection, tx);
+    });
+  }
+
+  private async calculateProjection(
+    userId: string,
+    tx: Prisma.TransactionClient
+  ): Promise<IEntitlementProjection> {
+    const subscriptions = await tx.paymentSubscription.findMany({
+      where: { userId },
+      select: { status: true, currentStart: true, currentEnd: true, cancelAtPeriodEnd: true },
+    });
+    const now = new Date();
+    const hasPaid = subscriptions.some((subscription) =>
+      hasPaidAccess(
+        subscription.status,
+        subscription.currentStart,
+        subscription.currentEnd,
+        now,
+        subscription.cancelAtPeriodEnd
+      )
+    );
+    const latestPeriodEnd = subscriptions
+      .map(({ currentEnd }) => currentEnd?.toISOString() ?? '')
+      .sort()
+      .at(-1);
+
+    return { hasPaid, latestPeriodEnd };
+  }
+
+  private async applyProjection(
+    userId: string,
+    projection: IEntitlementProjection,
+    tx: Prisma.TransactionClient
+  ): Promise<void> {
+    const user = await this.mongo.user.findUnique({
+      where: { clerkUserId: userId },
+      select: { role: true },
+    });
+    if (!user) throw new Error('Subscription owner profile is not available for role projection');
+
+    const nextRole = resolveEntitledRole(user.role, projection.hasPaid);
+    if (nextRole === user.role) return;
+
+    const periodKey = projection.latestPeriodEnd ?? 'unknown';
+    await appendAuditLog(asAuditLogClient(tx), {
+      actorType: 'SYSTEM',
+      actorId: 'payment_entitlement_projection',
+      subjectUserId: userId,
+      action: 'user.role_projection_requested',
+      resourceType: 'user',
+      resourceId: userId,
+      eventKey: `user-role:${userId}:${nextRole}:${periodKey}`,
+      details: { fromRole: user.role, toRole: nextRole },
+    });
+
+    await this.notifyRoleChange(userId, nextRole, periodKey);
+    await this.mongo.user.update({ where: { clerkUserId: userId }, data: { role: nextRole } });
+  }
+
+  private async notifyRoleChange(
+    userId: string,
+    nextRole: string,
+    periodKey: string
+  ): Promise<void> {
+    const isPremium = nextRole === 'PREMIUM';
+    try {
+      await this.mongo.inAppNotification.create({
+        data: {
+          userId,
+          idempotencyKey: `subscription-role:${userId}:${nextRole}:${periodKey}`,
+          category: 'billing',
+          title: isPremium ? 'Premium is active' : 'Premium access ended',
+          body: isPremium
+            ? 'Your subscription is active. Premium features are now available.'
+            : 'Your paid subscription period has ended.',
+        },
+      });
+    } catch (error) {
+      // A repeated projection for the same period already created this notification.
+      if (!isUniqueViolation(error)) throw error;
+    }
+  }
+}

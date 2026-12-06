@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasPaidAccess, normalizeProviderStatus } from './payment-state.js';
+import { hasPaidAccess, normalizeProviderStatus, resolveEntitledRole } from './payment-state.js';
 
 describe('Razorpay subscription state projection', () => {
   it('grants access only while provider status is active and paid period is current', () => {
@@ -31,5 +31,18 @@ describe('Razorpay subscription state projection', () => {
     expect(hasPaidAccess('cancelled', start, end, now, true)).toBe(true);
     expect(hasPaidAccess('cancelled', start, end, now, false)).toBe(false);
     expect(hasPaidAccess('cancelled', start, now, now, true)).toBe(false);
+  });
+});
+
+describe('entitled role resolution', () => {
+  it.each([
+    ['USER', true, 'PREMIUM'],
+    ['PREMIUM', true, 'PREMIUM'],
+    ['ADMIN', true, 'ADMIN'],
+    ['PREMIUM', false, 'USER'],
+    ['USER', false, 'USER'],
+    ['ADMIN', false, 'ADMIN'],
+  ])('maps %s with paid access %s to %s', (currentRole, hasPaid, expectedRole) => {
+    expect(resolveEntitledRole(currentRole, hasPaid)).toBe(expectedRole);
   });
 });

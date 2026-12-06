@@ -4,7 +4,7 @@ import { Job, Worker } from 'bullmq';
 import { JOB_QUEUE_NAMES, JOB_QUEUE_POLICIES } from '@/common/jobs/job-queue.constants.js';
 import { traceWorkerJob } from '@/telemetry/worker-tracing.js';
 import { MetricsService } from '@/modules/metrics/metrics.service.js';
-import { PaymentsService } from './payments.service.js';
+import { PaymentReconciliationService } from './payment-reconciliation.service.js';
 
 interface IPaymentReconciliationJob {
   idempotencyKey: string;
@@ -20,7 +20,7 @@ export class PaymentReconciliationWorker implements OnModuleInit, OnModuleDestro
 
   constructor(
     private readonly config: ConfigService,
-    private readonly payments: PaymentsService,
+    private readonly reconciliation: PaymentReconciliationService,
     @Optional() private readonly metrics?: MetricsService
   ) {}
 
@@ -67,6 +67,6 @@ export class PaymentReconciliationWorker implements OnModuleInit, OnModuleDestro
   private async processJob(job: Job<IPaymentReconciliationJob>): Promise<void> {
     if (!job.data.userId || !job.data.idempotencyKey)
       throw new Error('Invalid payment reconciliation job');
-    await this.payments.processWebhookEvent(job.data.userId, job.data.idempotencyKey);
+    await this.reconciliation.processWebhookEvent(job.data.userId, job.data.idempotencyKey);
   }
 }

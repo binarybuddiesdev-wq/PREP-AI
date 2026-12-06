@@ -125,7 +125,6 @@ PREP-AI/
 │   │   │   ├── filters/              # GlobalExceptionFilter (Global error transformer)
 │   │   │   ├── guards/               # ClerkAuthGuard, RolesGuard
 │   │   │   ├── interceptors/          # TransformInterceptor ({ success, message, data })
-│   │   │   ├── middleware/           # LoggerMiddleware
 │   │   │   ├── pipes/                # ZodValidationPipe
 │   │   │   ├── schemas/              # Swagger & Zod shared response schemas
 │   │   │   ├── types/                # Shared TS type definitions

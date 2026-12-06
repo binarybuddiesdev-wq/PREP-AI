@@ -6,7 +6,7 @@
 } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { PaymentsService } from './payments.service.js';
+import { createPaymentsServices } from '../../../test/support/create-payments-services.js';
 import { RazorpayApiError, RazorpayProvider } from './razorpay-provider.js';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@/generated/postgresql-client/index.js';
@@ -83,7 +83,7 @@ const createWebhookRequest = (eventId = 'evt_1') => {
   };
 };
 
-describe('PaymentsService webhook intake', () => {
+describe('payment services webhook intake', () => {
   it('creates one provider subscription after persisting the local idempotent request', async () => {
     const row = subscriptionRow();
     const webhookProcessedRow = subscriptionRow({
@@ -111,7 +111,7 @@ describe('PaymentsService webhook intake', () => {
       status: 'created',
       short_url: 'https://rzp.io/i/1',
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       provider,
@@ -142,7 +142,7 @@ describe('PaymentsService webhook intake', () => {
     };
     const provider = configuredProvider();
     const create = vi.spyOn(provider, 'createSubscription');
-    const reused = new PaymentsService(
+    const reused = createPaymentsServices(
       {} as never,
       postgresFor(reusedTx) as never,
       provider,
@@ -154,7 +154,7 @@ describe('PaymentsService webhook intake', () => {
     ).resolves.toMatchObject({ id: 'local_1', status: 'creating' });
     expect(create).not.toHaveBeenCalled();
 
-    const mismatch = new PaymentsService(
+    const mismatch = createPaymentsServices(
       {} as never,
       postgresFor(reusedTx) as never,
       provider,
@@ -173,7 +173,7 @@ describe('PaymentsService webhook intake', () => {
         create: vi.fn(),
       },
     };
-    const active = new PaymentsService(
+    const active = createPaymentsServices(
       {} as never,
       postgresFor(activeTx) as never,
       provider,
@@ -187,7 +187,7 @@ describe('PaymentsService webhook intake', () => {
 
   it('rejects a missing idempotency key and reports disabled checkout configuration', async () => {
     const provider = configuredProvider();
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       {} as never,
       provider,
@@ -198,7 +198,7 @@ describe('PaymentsService webhook intake', () => {
       service.startSubscription('user_1', { plan: 'monthly' }, undefined)
     ).rejects.toThrow(BadRequestException);
 
-    const disabled = new PaymentsService(
+    const disabled = createPaymentsServices(
       {} as never,
       {} as never,
       new RazorpayProvider({ get: () => undefined } as unknown as ConfigService),
@@ -222,7 +222,7 @@ describe('PaymentsService webhook intake', () => {
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'createSubscription').mockRejectedValue(new Error('network timeout'));
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -246,7 +246,7 @@ describe('PaymentsService webhook intake', () => {
         findFirst: vi.fn().mockResolvedValueOnce(row).mockResolvedValueOnce(null),
       },
     };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
@@ -261,7 +261,7 @@ describe('PaymentsService webhook intake', () => {
 
   it('rejects a bad signature before touching persistent state', async () => {
     const postgres = { withTenantContext: vi.fn() };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       configuredProvider(),
@@ -279,7 +279,7 @@ describe('PaymentsService webhook intake', () => {
 
   it('rejects missing event IDs and malformed signed payloads before persistence', async () => {
     const postgres = { withTenantContext: vi.fn() };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       configuredProvider(),
@@ -305,7 +305,7 @@ describe('PaymentsService webhook intake', () => {
       paymentSubscription: { findUnique: vi.fn().mockResolvedValue(null) },
       paymentWebhookEvent: { findUnique: vi.fn() },
     };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
@@ -343,7 +343,7 @@ describe('PaymentsService webhook intake', () => {
       },
     };
     const jobs = { enqueue: vi.fn().mockRejectedValue(new Error('Redis unavailable')) };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
@@ -396,7 +396,7 @@ describe('PaymentsService webhook intake', () => {
     };
     const postgres = { withTenantContext: vi.fn(async (_userId, operation) => operation(tx)) };
     const jobs = { enqueue: vi.fn().mockResolvedValue('job_1') };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       configuredProvider(),
@@ -471,7 +471,7 @@ describe('PaymentsService webhook intake', () => {
         update: vi.fn().mockResolvedValue({}),
       },
     };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
@@ -576,7 +576,7 @@ describe('PaymentsService webhook intake', () => {
       updated_at: Math.floor(Date.now() / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'req_1' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       postgres as never,
       provider,
@@ -619,7 +619,7 @@ describe('PaymentsService webhook intake', () => {
     };
     const provider = configuredProvider();
     const fetch = vi.spyOn(provider, 'fetchSubscription');
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -638,7 +638,7 @@ describe('PaymentsService webhook intake', () => {
     const tx = { paymentWebhookEvent: { findFirst: vi.fn().mockResolvedValue(null) } };
     const provider = configuredProvider();
     const fetch = vi.spyOn(provider, 'fetchSubscription');
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -697,7 +697,7 @@ describe('PaymentsService webhook intake', () => {
       updated_at: Math.floor((Date.now() + 10_000) / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'req_1' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       postgresFor(tx) as never,
       provider,
@@ -763,7 +763,7 @@ describe('PaymentsService webhook intake', () => {
       status: 'cancelled',
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'old_request' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       postgresFor(tx) as never,
       provider,
@@ -823,7 +823,7 @@ describe('PaymentsService webhook intake', () => {
       updated_at: Math.floor((Date.now() - 1_000) / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'req_1' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       postgresFor(tx) as never,
       provider,
@@ -843,7 +843,7 @@ describe('PaymentsService webhook intake', () => {
       { id: 'event_1', event_id: 'evt_1', user_id: 'user_1' },
     ]);
     const jobs = { enqueue: vi.fn().mockResolvedValue('job_1') };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       configuredProvider(),
@@ -913,7 +913,7 @@ describe('PaymentsService webhook intake', () => {
       user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }), update: vi.fn() },
       inAppNotification: { create: vi.fn() },
     };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       {
         ...postgres,
@@ -1001,7 +1001,7 @@ describe('PaymentsService webhook intake', () => {
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'fetchSubscription').mockRejectedValue(new Error('Razorpay unavailable'));
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       postgres as never,
       provider,
@@ -1052,7 +1052,7 @@ describe('PaymentsService webhook intake', () => {
         update: vi.fn(),
       },
     };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       configuredProvider(),
@@ -1067,7 +1067,7 @@ describe('PaymentsService webhook intake', () => {
   });
 
   it('reconciles nothing when PostgreSQL has no API client', async () => {
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       { client_: undefined, workerClient_: undefined } as never,
       configuredProvider(),
@@ -1085,7 +1085,7 @@ describe('PaymentsService webhook intake', () => {
       deleted_refunds: 2,
       deleted_charges: 3,
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       configuredProvider(),
@@ -1104,7 +1104,7 @@ describe('PaymentsService webhook intake', () => {
   it('does not crash when charge retention cleanup fails', async () => {
     const postgres = postgresFor({});
     postgres.deleteExpiredPaymentLedger.mockRejectedValue(new Error('PostgreSQL down'));
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       configuredProvider(),
@@ -1116,7 +1116,7 @@ describe('PaymentsService webhook intake', () => {
   });
 });
 
-describe('PaymentsService subscription cancellation', () => {
+describe('payment services subscription cancellation', () => {
   const activeSubscription = () => ({
     id: 'local_1',
     userId: 'user_1',
@@ -1154,7 +1154,7 @@ describe('PaymentsService subscription cancellation', () => {
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
     const mongo = { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       postgresFor(tx) as never,
       provider,
@@ -1188,7 +1188,7 @@ describe('PaymentsService subscription cancellation', () => {
     };
     const provider = configuredProvider();
     const cancel = vi.spyOn(provider, 'cancelSubscription');
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
       postgresFor(tx) as never,
       provider,
@@ -1214,7 +1214,7 @@ describe('PaymentsService subscription cancellation', () => {
     };
     const provider = configuredProvider();
     const cancel = vi.spyOn(provider, 'cancelSubscription');
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -1248,7 +1248,7 @@ describe('PaymentsService subscription cancellation', () => {
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
     const mongo = { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } };
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       mongo as never,
       postgresFor(tx) as never,
       provider,
@@ -1279,7 +1279,7 @@ describe('PaymentsService subscription cancellation', () => {
       status: 'active',
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -1306,7 +1306,7 @@ describe('PaymentsService subscription cancellation', () => {
       status: 'created',
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -1336,7 +1336,7 @@ describe('PaymentsService subscription cancellation', () => {
       current_end: Math.floor(row.currentEnd.getTime() / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -1365,7 +1365,7 @@ describe('PaymentsService subscription cancellation', () => {
       current_end: Math.floor((Date.now() - 60_000) / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgresFor(tx) as never,
       provider,
@@ -1379,9 +1379,123 @@ describe('PaymentsService subscription cancellation', () => {
     expect(tx.paymentSubscription.update).not.toHaveBeenCalled();
   });
 
+  it('calls Razorpay outside any database transaction so the user lock is never held', async () => {
+    const row = activeSubscription();
+    const scheduled = { ...row, cancelAtPeriodEnd: true };
+    const tx = {
+      $executeRaw: vi.fn(),
+      paymentSubscription: {
+        findFirst: vi.fn().mockResolvedValue(row),
+        update: vi.fn().mockResolvedValue(scheduled),
+        findMany: vi.fn().mockResolvedValue([scheduled]),
+      },
+    };
+    let openTransactions = 0;
+    const postgres = postgresFor(tx);
+    const runInTransaction = postgres.withTenantContext;
+    postgres.withTenantContext = vi.fn(async (userId, operation) => {
+      openTransactions += 1;
+      try {
+        return await runInTransaction(userId, operation);
+      } finally {
+        openTransactions -= 1;
+      }
+    });
+    const provider = configuredProvider();
+    const transactionsOpenDuringProviderCall: number[] = [];
+    vi.spyOn(provider, 'cancelSubscription').mockImplementation(async () => {
+      transactionsOpenDuringProviderCall.push(openTransactions);
+      return {
+        id: 'sub_123',
+        plan_id: 'plan_monthly',
+        status: 'active',
+        current_end: Math.floor(row.currentEnd.getTime() / 1000),
+        notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
+      };
+    });
+    const service = createPaymentsServices(
+      { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
+      postgres as never,
+      provider,
+      {} as never,
+      logger as never
+    );
+
+    await service.cancelCurrentSubscription('user_1');
+
+    expect(transactionsOpenDuringProviderCall).toEqual([0]);
+  });
+
+  it('keeps one cancellation when a concurrent request recorded it during the provider call', async () => {
+    const row = activeSubscription();
+    const alreadyScheduled = { ...row, cancelAtPeriodEnd: true };
+    const tx = {
+      $executeRaw: vi.fn(),
+      paymentSubscription: {
+        findFirst: vi.fn().mockResolvedValueOnce(row).mockResolvedValueOnce(alreadyScheduled),
+        update: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([alreadyScheduled]),
+      },
+    };
+    const provider = configuredProvider();
+    vi.spyOn(provider, 'cancelSubscription').mockResolvedValue({
+      id: 'sub_123',
+      plan_id: 'plan_monthly',
+      status: 'active',
+      current_end: Math.floor(row.currentEnd.getTime() / 1000),
+      notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
+    });
+    const service = createPaymentsServices(
+      { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
+      postgresFor(tx) as never,
+      provider,
+      {} as never,
+      logger as never
+    );
+
+    await expect(service.cancelCurrentSubscription('user_1')).resolves.toMatchObject({
+      id: 'local_1',
+      cancelAtPeriodEnd: true,
+    });
+    expect(tx.paymentSubscription.update).not.toHaveBeenCalled();
+  });
+
+  it('scopes the post-provider cancellation write to the authenticated user', async () => {
+    const row = activeSubscription();
+    const tx = {
+      $executeRaw: vi.fn(),
+      paymentSubscription: {
+        findFirst: vi.fn().mockResolvedValue(row),
+        update: vi.fn().mockResolvedValue({ ...row, cancelAtPeriodEnd: true }),
+        findMany: vi.fn().mockResolvedValue([{ ...row, cancelAtPeriodEnd: true }]),
+      },
+    };
+    const provider = configuredProvider();
+    vi.spyOn(provider, 'cancelSubscription').mockResolvedValue({
+      id: 'sub_123',
+      plan_id: 'plan_monthly',
+      status: 'active',
+      current_end: Math.floor(row.currentEnd.getTime() / 1000),
+      notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
+    });
+    const service = createPaymentsServices(
+      { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
+      postgresFor(tx) as never,
+      provider,
+      {} as never,
+      logger as never
+    );
+
+    await service.cancelCurrentSubscription('user_1');
+
+    expect(tx.paymentSubscription.findFirst).toHaveBeenLastCalledWith({
+      where: { id: 'local_1', userId: 'user_1' },
+    });
+  });
+
   it('reports missing subscriptions and disabled provider configuration explicitly', async () => {
     const provider = configuredProvider();
-    const noSubscription = new PaymentsService(
+    const noSubscription = createPaymentsServices(
       {} as never,
       postgresFor({
         $executeRaw: vi.fn(),
@@ -1395,7 +1509,7 @@ describe('PaymentsService subscription cancellation', () => {
       NotFoundException
     );
 
-    const disabled = new PaymentsService(
+    const disabled = createPaymentsServices(
       {} as never,
       {} as never,
       new RazorpayProvider({ get: () => undefined } as unknown as ConfigService),
@@ -1408,7 +1522,7 @@ describe('PaymentsService subscription cancellation', () => {
   });
 });
 
-describe('PaymentsService full refunds', () => {
+describe('payment services full refunds', () => {
   const charge = {
     id: 'charge_1',
     userId: 'owner_1',
@@ -1471,7 +1585,7 @@ describe('PaymentsService full refunds', () => {
       postgres,
       provider,
       refund,
-      service: new PaymentsService(
+      service: createPaymentsServices(
         {} as never,
         postgres as never,
         provider,
@@ -1482,7 +1596,7 @@ describe('PaymentsService full refunds', () => {
   };
 
   it('skips refund reconciliation and retention cleanup when PostgreSQL is unavailable', async () => {
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       { client_: undefined } as never,
       configuredProvider(),
@@ -1677,7 +1791,7 @@ describe('PaymentsService full refunds', () => {
         currency: pending.currency,
       },
     ]);
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       provider,
@@ -1739,7 +1853,7 @@ describe('PaymentsService full refunds', () => {
         currency: pending.currency,
       },
     ]);
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       provider,
@@ -1761,7 +1875,7 @@ describe('PaymentsService full refunds', () => {
 
   it('queries the oldest updated pending refunds first so repeated retries rotate through batches', async () => {
     const postgres = postgresFor({});
-    const service = new PaymentsService(
+    const service = createPaymentsServices(
       {} as never,
       postgres as never,
       configuredProvider(),

@@ -21,7 +21,9 @@ import {
   ApiTags as ApiTagsEnum,
 } from '@/common/constants/api.constants.js';
 import { ZodValidationPipe } from '@/common/pipes/zod-validation.pipe.js';
-import { PaymentsService } from './payments.service.js';
+import { PaymentRefundService } from './payment-refund.service.js';
+import { PaymentSubscriptionService } from './payment-subscription.service.js';
+import { PaymentWebhookService } from './payment-webhook.service.js';
 import { createSubscriptionSchema } from './dto/create-subscription.schema.js';
 import type { CreateSubscriptionInput } from './dto/create-subscription.schema.js';
 
@@ -29,7 +31,10 @@ import type { CreateSubscriptionInput } from './dto/create-subscription.schema.j
 @Controller(ApiRoutes.PAYMENTS)
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly subscriptions: PaymentSubscriptionService,
+    private readonly refunds: PaymentRefundService
+  ) {}
 
   @ApiBearerAuth()
   @Post('subscriptions')
@@ -41,7 +46,7 @@ export class PaymentsController {
     @CurrentUser('id') userId: string,
     @Headers('idempotency-key') idempotencyKey?: string
   ) {
-    const data = await this.payments.startSubscription(userId, body, idempotencyKey);
+    const data = await this.subscriptions.startSubscription(userId, body, idempotencyKey);
     return { message: 'Subscription request accepted', data };
   }
 
@@ -49,7 +54,7 @@ export class PaymentsController {
   @Get('subscriptions/current')
   @ApiOperation({ summary: ApiOperationEnum.PAYMENT_GET_CURRENT_SUBSCRIPTION })
   async getCurrentSubscription(@CurrentUser('id') userId: string) {
-    const data = await this.payments.getCurrentSubscription(userId);
+    const data = await this.subscriptions.getCurrentSubscription(userId);
     return { message: 'Current subscription fetched', data };
   }
 
@@ -58,7 +63,7 @@ export class PaymentsController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: ApiOperationEnum.PAYMENT_CANCEL_SUBSCRIPTION })
   async cancelCurrentSubscription(@CurrentUser('id') userId: string) {
-    const data = await this.payments.cancelCurrentSubscription(userId);
+    const data = await this.subscriptions.cancelCurrentSubscription(userId);
     return { message: 'Subscription cancellation scheduled', data };
   }
 
@@ -68,7 +73,7 @@ export class PaymentsController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: ApiOperationEnum.PAYMENT_REFUND_CHARGE })
   async refundCharge(@Param('chargeId') chargeId: string, @CurrentUser('id') adminUserId: string) {
-    const data = await this.payments.initiateFullRefund(chargeId, adminUserId);
+    const data = await this.refunds.initiateFullRefund(chargeId, adminUserId);
     return { message: 'Full refund requested', data };
   }
 }
@@ -76,7 +81,7 @@ export class PaymentsController {
 @ApiTags(ApiTagsEnum.PAYMENT_WEBHOOKS)
 @Controller(ApiRoutes.WEBHOOKS)
 export class RazorpayWebhookController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(private readonly webhooks: PaymentWebhookService) {}
 
   @Public()
   @Post('razorpay')
@@ -87,7 +92,7 @@ export class RazorpayWebhookController {
     @Headers('x-razorpay-signature') signature?: string,
     @Headers('x-razorpay-event-id') eventId?: string
   ) {
-    const data = await this.payments.acceptWebhook(request.rawBody, signature, eventId);
+    const data = await this.webhooks.acceptWebhook(request.rawBody, signature, eventId);
     return { message: 'Razorpay webhook accepted', data };
   }
 }
