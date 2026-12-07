@@ -8,40 +8,66 @@ import type {
 
 export type PracticeMode = 'topic' | 'weak' | 'pdf';
 
+/** Local test mode: lets a developer pick a larger question count. */
+export interface IPracticeLocalTestProps {
+  isEnabled: boolean;
+  maxQuestionsPerSession: number;
+  onQuestionCountChange: (count: number) => void;
+}
+
+/** Daily practice-session quota shown in the banner. */
+export interface IPracticeQuotaProps {
+  dailySessions: ITheoryStats['dailySessions'] | null;
+  isLoading: boolean;
+  isFetching: boolean;
+  error: string | null;
+  onRetry: (() => void) | null;
+}
+
+export interface IPracticeTopicsProps {
+  items: IPracticeTopic[];
+  selectedId: string;
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onSelect: (topicId: string) => void;
+}
+
+export interface IPracticeWeakAreasProps {
+  items: ITheoryWeakArea[];
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}
+
+export interface IPracticePdfProps {
+  sources: IPdfSource[];
+  selectedIds: string[];
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onSelectionChange: (pdfIds: string[]) => void;
+  onManage: () => void;
+}
+
+export interface IPracticeStartProps {
+  isStarting: boolean;
+  error: string | null;
+  onStart: () => void;
+}
+
 export interface IPracticeSetupProps {
   mode: PracticeMode;
-  topicId: string;
   difficulty: TheoryDifficulty;
   totalQuestions: number;
   timeLimitSeconds?: number;
-  isLocalTestMode: boolean;
-  maxQuestionsPerSession: number;
   isPremium: boolean;
-  dailySessions: ITheoryStats['dailySessions'] | null;
-  isDailySessionsLoading: boolean;
-  isDailySessionsFetching: boolean;
-  dailySessionsError: string | null;
-  onRetryDailySessions: (() => void) | null;
-  topics: IPracticeTopic[];
-  weakAreas: ITheoryWeakArea[];
-  pdfSources: IPdfSource[];
-  selectedPdfIds: string[];
-  isPdfSourcesLoading: boolean;
-  pdfSourcesError: string | null;
-  onRetryPdfSources: () => void;
-  onPdfSelectionChange: (pdfIds: string[]) => void;
-  onManageDocuments: () => void;
-  isTopicsLoading: boolean;
-  topicsError: string | null;
-  onRetryTopics: () => void;
-  isWeakAreasLoading: boolean;
-  weakAreasError: string | null;
-  onRetryWeakAreas: () => void;
-  isStarting: boolean;
-  startError: string | null;
+  localTest: IPracticeLocalTestProps;
+  quota: IPracticeQuotaProps;
+  topics: IPracticeTopicsProps;
+  weakAreas: IPracticeWeakAreasProps;
+  pdf: IPracticePdfProps;
+  start: IPracticeStartProps;
   onModeChange: (mode: PracticeMode) => void;
-  onTopicChange: (topicId: string) => void;
   onDifficultyChange: (difficulty: TheoryDifficulty) => void;
-  onTestQuestionCountChange: (count: number) => void;
-  onStart: () => void;
 }

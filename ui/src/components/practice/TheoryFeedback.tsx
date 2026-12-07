@@ -29,13 +29,39 @@ export const TheoryFeedback = (props: ITheoryFeedbackProps) => {
   const safeScore = Math.max(0, Math.min(10, score));
   const ringOffset = 283 - (safeScore / 10) * 283;
 
+  const renderEvaluationText = () => {
+    if (isPending) {
+      return (
+        <p className="mb-6 text-sm leading-6 text-[var(--dim)]">
+          Evaluation is in progress. You can continue when it finishes.
+        </p>
+      );
+    }
+    if (answer.status === 'failed') {
+      return (
+        <p className="mb-6 text-sm leading-[1.7] text-[var(--dim)]">
+          {answer.failureMessage || 'This answer could not be evaluated.'}
+        </p>
+      );
+    }
+    if (answer.aiFeedback) {
+      return (
+        <p className="mb-6 text-[0.85rem] leading-[1.7] text-[var(--dim)]">{answer.aiFeedback}</p>
+      );
+    }
+    return <p className="mb-6 text-sm text-[var(--dim)]">No written feedback was returned.</p>;
+  };
+
+  let headingText = isPending ? 'Evaluating your answer' : 'Answer not scored';
+  if (hasScore) headingText = `Answer feedback: ${score.toFixed(1)} out of 10`;
+
   return (
     <section
       aria-labelledby="theory-feedback-title"
       className="app-shell-panel h-fit rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 sm:p-8"
     >
       <div className="mb-6 text-center">
-        {hasScore ? (
+        {hasScore && (
           <div
             role="progressbar"
             aria-label="Answer score"
@@ -72,24 +98,21 @@ export const TheoryFeedback = (props: ITheoryFeedbackProps) => {
               <span className="text-[0.65rem] text-[var(--dim)]">/ 10</span>
             </span>
           </div>
-        ) : isPending ? (
+        )}
+        {!hasScore && isPending && (
           <div className="mx-auto mb-2 grid size-[110px] place-items-center rounded-full border-[7px] border-[var(--surface2)] text-[var(--accent-strong)]">
             <RotateCw aria-hidden="true" className="size-7 animate-spin" />
             <span role="status" className="sr-only">
               Evaluation is in progress
             </span>
           </div>
-        ) : null}
+        )}
 
         <h2
           id="theory-feedback-title"
           className={hasScore ? 'sr-only' : 'text-base font-semibold text-[var(--text-h)]'}
         >
-          {hasScore
-            ? `Answer feedback: ${score.toFixed(1)} out of 10`
-            : isPending
-              ? 'Evaluating your answer'
-              : 'Answer not scored'}
+          {headingText}
         </h2>
         {hasScore ? (
           <p className="mb-[0.4rem] mt-0 text-base font-semibold text-[var(--text)]">
@@ -98,19 +121,7 @@ export const TheoryFeedback = (props: ITheoryFeedbackProps) => {
         ) : null}
       </div>
 
-      {isPending ? (
-        <p className="mb-6 text-sm leading-6 text-[var(--dim)]">
-          Evaluation is in progress. You can continue when it finishes.
-        </p>
-      ) : answer.status === 'failed' ? (
-        <p className="mb-6 text-sm leading-[1.7] text-[var(--dim)]">
-          {answer.failureMessage || 'This answer could not be evaluated.'}
-        </p>
-      ) : answer.aiFeedback ? (
-        <p className="mb-6 text-[0.85rem] leading-[1.7] text-[var(--dim)]">{answer.aiFeedback}</p>
-      ) : (
-        <p className="mb-6 text-sm text-[var(--dim)]">No written feedback was returned.</p>
-      )}
+      {renderEvaluationText()}
       {answer.status === 'completed' ? (
         <TheoryFeedbackDetails details={answer.feedbackDetails} />
       ) : null}

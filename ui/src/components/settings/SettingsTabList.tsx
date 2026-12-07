@@ -3,12 +3,14 @@ import { useRef, type KeyboardEvent } from 'react';
 import { SETTINGS_TABS } from './settings.constants';
 import type { ISettingsTabListProps } from './SettingsTabList.types';
 
+const ARROW_DIRECTIONS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+
 export const SettingsTabList = (props: ISettingsTabListProps) => {
   const { activeTab, onChange } = props;
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    const direction = ARROW_DIRECTIONS[event.key] ?? 0;
     if (!direction) return;
 
     event.preventDefault();

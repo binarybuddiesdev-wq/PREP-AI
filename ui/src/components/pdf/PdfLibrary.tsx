@@ -15,6 +15,11 @@ import { Link } from 'react-router';
 import { ROUTES } from '@/core';
 import type { IPdfLibraryProps } from './PdfLibrary.types';
 
+const openLabel = (isSelectMode: boolean, isSelected: boolean) => {
+  if (!isSelectMode) return 'Open →';
+  return isSelected ? 'Selected' : 'Select';
+};
+
 export const PdfLibrary = (props: IPdfLibraryProps) => {
   const {
     sources,
@@ -85,18 +90,59 @@ export const PdfLibrary = (props: IPdfLibraryProps) => {
     }
   };
 
-  return (
-    <main className="mx-auto flex w-full flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="mb-[0.2rem] text-[1.35rem] font-bold text-[var(--text-h)]">Library</h1>
-          <p className="text-[0.9rem] text-[var(--dim)]">
-            Read and manage your uploaded PDF documents
-          </p>
-        </div>
-      </header>
+  let deleteLabel = 'Delete selected files';
+  if (isDeleting) deleteLabel = 'Deleting…';
+  else if (deleteError) deleteLabel = 'Retry delete';
 
-      {listError ? (
+  const renderPreview = () => {
+    if (contentUrl) {
+      return (
+        <iframe
+          key={selectedSource?.id}
+          title={`Preview: ${selectedSource?.displayName ?? 'PDF document'}`}
+          src={`${contentUrl}#page=${page}&zoom=${zoom}`}
+          className="absolute inset-0 size-full border-0 bg-white"
+        />
+      );
+    }
+    if (contentLoading) {
+      return (
+        <p
+          role="status"
+          className="flex h-full items-center justify-center text-sm text-[var(--dim)]"
+        >
+          Loading private preview…
+        </p>
+      );
+    }
+    if (contentError) {
+      return (
+        <div
+          role="alert"
+          className="flex h-full flex-col items-center justify-center px-5 text-center"
+        >
+          <p className="text-sm text-[var(--danger-strong)]">{contentError}</p>
+          <button
+            type="button"
+            onClick={onRetryContent}
+            className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border2)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          >
+            <RotateCw aria-hidden="true" className="size-3.5" />
+            Retry preview
+          </button>
+        </div>
+      );
+    }
+    return (
+      <p className="flex h-full items-center justify-center px-4 text-center text-sm text-[var(--dim)]">
+        Choose a ready document to open its private preview.
+      </p>
+    );
+  };
+
+  const renderLibrary = () => {
+    if (listError) {
+      return (
         <section
           role="alert"
           className="rounded-xl border border-[var(--red-bg)] bg-[var(--red-bg)] p-4"
@@ -111,14 +157,20 @@ export const PdfLibrary = (props: IPdfLibraryProps) => {
             Retry Library
           </button>
         </section>
-      ) : isLoading ? (
+      );
+    }
+    if (isLoading) {
+      return (
         <p
           role="status"
           className="rounded-xl border border-[var(--border)] p-5 text-sm text-[var(--dim)]"
         >
           Loading your Library…
         </p>
-      ) : readySources.length === 0 ? (
+      );
+    }
+    if (readySources.length === 0) {
+      return (
         <section className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-12 text-center">
           <span className="flex size-12 items-center justify-center rounded-2xl bg-[var(--accent-bg)] text-[var(--accent-strong)]">
             <BookOpen aria-hidden="true" className="size-5" />
@@ -136,7 +188,10 @@ export const PdfLibrary = (props: IPdfLibraryProps) => {
             Go to Documents
           </Link>
         </section>
-      ) : !selectedSource ? (
+      );
+    }
+    if (!selectedSource) {
+      return (
         <section aria-label="My PDFs">
           <div className="mb-4 flex min-h-10 flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -212,7 +267,7 @@ export const PdfLibrary = (props: IPdfLibraryProps) => {
                     </span>
                     <span className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3 text-[0.7rem] text-[var(--dim)]">
                       <span>PDF Document</span>
-                      <span>{isSelectMode ? (isSelected ? 'Selected' : 'Select') : 'Open →'}</span>
+                      <span>{openLabel(isSelectMode, isSelected)}</span>
                     </span>
                   </button>
                 </li>
@@ -260,11 +315,7 @@ export const PdfLibrary = (props: IPdfLibraryProps) => {
                       onClick={() => void confirmDelete()}
                       className="min-h-9 rounded-lg bg-[var(--danger-strong)] px-3 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
                     >
-                      {isDeleting
-                        ? 'Deleting…'
-                        : deleteError
-                          ? 'Retry delete'
-                          : 'Delete selected files'}
+                      {deleteLabel}
                     </button>
                   </div>
                 </Dialog.Popup>
@@ -272,153 +323,136 @@ export const PdfLibrary = (props: IPdfLibraryProps) => {
             </Dialog.Portal>
           </Dialog.Root>
         </section>
-      ) : (
-        <div className="flex min-h-[calc(100dvh-12rem)] flex-1 flex-col">
-          <button
-            type="button"
-            onClick={onBackToList}
-            className="mb-4 inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-[var(--dim)] hover:bg-[var(--surface)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-          >
-            <ChevronLeft aria-hidden="true" className="size-3.5" /> Back to Library
-          </button>
-          <section
-            aria-label="PDF reader"
-            ref={viewerRef}
-            className="flex min-h-[calc(100dvh-8.75rem)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-3 py-2.5 sm:px-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <BookOpen aria-hidden="true" className="size-4 text-[var(--danger-strong)]" />
-                  <h2 className="truncate text-sm font-semibold text-[var(--text-h)]">
-                    {selectedSource?.displayName ?? 'Select a document'}
-                  </h2>
-                </div>
-                {selectedSource ? (
-                  <p className="mt-0.5 text-xs text-[var(--dim)]">
-                    {selectedSource.pageCount ?? '—'} pages
-                  </p>
-                ) : null}
+      );
+    }
+    return (
+      <div className="flex min-h-[calc(100dvh-12rem)] flex-1 flex-col">
+        <button
+          type="button"
+          onClick={onBackToList}
+          className="mb-4 inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-[var(--dim)] hover:bg-[var(--surface)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        >
+          <ChevronLeft aria-hidden="true" className="size-3.5" /> Back to Library
+        </button>
+        <section
+          aria-label="PDF reader"
+          ref={viewerRef}
+          className="flex min-h-[calc(100dvh-8.75rem)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-3 py-2.5 sm:px-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <BookOpen aria-hidden="true" className="size-4 text-[var(--danger-strong)]" />
+                <h2 className="truncate text-sm font-semibold text-[var(--text-h)]">
+                  {selectedSource?.displayName ?? 'Select a document'}
+                </h2>
               </div>
-              <div aria-label="PDF reader controls" className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-label="Zoom out"
-                  disabled={!selectedSource || zoom <= 50}
-                  onClick={() => setZoom((current) => Math.max(50, current - 25))}
-                  className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
-                >
-                  <Minus aria-hidden="true" className="size-3.5" />
-                </button>
-                <span
-                  aria-label="Zoom level"
-                  className="w-9 text-center text-xs tabular-nums text-[var(--dim)]"
-                >
-                  {zoom}%
-                </span>
-                <button
-                  type="button"
-                  aria-label="Zoom in"
-                  disabled={!selectedSource || zoom >= 200}
-                  onClick={() => setZoom((current) => Math.min(200, current + 25))}
-                  className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
-                >
-                  <Plus aria-hidden="true" className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Reset zoom"
-                  disabled={!selectedSource || zoom === 100}
-                  onClick={() => setZoom(100)}
-                  className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--border2)] px-2 text-xs text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
-                >
-                  100%
-                </button>
-                <button
-                  type="button"
-                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                  disabled={!selectedSource}
-                  onClick={() => void toggleFullscreen()}
-                  className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
-                >
-                  <Maximize2 aria-hidden="true" className="size-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative min-h-0 flex-1 bg-[var(--bg2)]">
-              {contentUrl ? (
-                <iframe
-                  key={selectedSource?.id}
-                  title={`Preview: ${selectedSource?.displayName ?? 'PDF document'}`}
-                  src={`${contentUrl}#page=${page}&zoom=${zoom}`}
-                  className="absolute inset-0 size-full border-0 bg-white"
-                />
-              ) : contentLoading ? (
-                <p
-                  role="status"
-                  className="flex h-full items-center justify-center text-sm text-[var(--dim)]"
-                >
-                  Loading private preview…
-                </p>
-              ) : contentError ? (
-                <div
-                  role="alert"
-                  className="flex h-full flex-col items-center justify-center px-5 text-center"
-                >
-                  <p className="text-sm text-[var(--danger-strong)]">{contentError}</p>
-                  <button
-                    type="button"
-                    onClick={onRetryContent}
-                    className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border2)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                  >
-                    <RotateCw aria-hidden="true" className="size-3.5" />
-                    Retry preview
-                  </button>
-                </div>
-              ) : (
-                <p className="flex h-full items-center justify-center px-4 text-center text-sm text-[var(--dim)]">
-                  Choose a ready document to open its private preview.
-                </p>
-              )}
-              {fullscreenError ? (
-                <p
-                  role="alert"
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-lg bg-[var(--card)] px-3 py-2 text-xs text-[var(--danger-strong)] shadow-lg"
-                >
-                  {fullscreenError}
+              {selectedSource ? (
+                <p className="mt-0.5 text-xs text-[var(--dim)]">
+                  {selectedSource.pageCount ?? '—'} pages
                 </p>
               ) : null}
             </div>
-            <div
-              aria-label="PDF page navigation"
-              className="flex h-12 shrink-0 items-center justify-center gap-3 border-t border-[var(--border)] bg-[var(--surface2)] px-4"
-            >
+            <div aria-label="PDF reader controls" className="flex items-center gap-1.5">
               <button
                 type="button"
-                aria-label="Previous page"
-                disabled={!selectedSource || page <= 1}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] bg-[var(--surface)] text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Zoom out"
+                disabled={!selectedSource || zoom <= 50}
+                onClick={() => setZoom((current) => Math.max(50, current - 25))}
+                className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
               >
-                <ChevronLeft aria-hidden="true" className="size-4" />
+                <Minus aria-hidden="true" className="size-3.5" />
               </button>
-              <span className="min-w-20 text-center text-xs text-[var(--dim)]">
-                Page {page} / {pageCount}
+              <span
+                aria-label="Zoom level"
+                className="w-9 text-center text-xs tabular-nums text-[var(--dim)]"
+              >
+                {zoom}%
               </span>
               <button
                 type="button"
-                aria-label="Next page"
-                disabled={!selectedSource || page >= pageCount}
-                onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-                className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] bg-[var(--surface)] text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Zoom in"
+                disabled={!selectedSource || zoom >= 200}
+                onClick={() => setZoom((current) => Math.min(200, current + 25))}
+                className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
               >
-                <ChevronRight aria-hidden="true" className="size-4" />
+                <Plus aria-hidden="true" className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Reset zoom"
+                disabled={!selectedSource || zoom === 100}
+                onClick={() => setZoom(100)}
+                className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--border2)] px-2 text-xs text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
+              >
+                100%
+              </button>
+              <button
+                type="button"
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                disabled={!selectedSource}
+                onClick={() => void toggleFullscreen()}
+                className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40"
+              >
+                <Maximize2 aria-hidden="true" className="size-3.5" />
               </button>
             </div>
-          </section>
+          </div>
+
+          <div className="relative min-h-0 flex-1 bg-[var(--bg2)]">
+            {renderPreview()}
+            {fullscreenError ? (
+              <p
+                role="alert"
+                className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-lg bg-[var(--card)] px-3 py-2 text-xs text-[var(--danger-strong)] shadow-lg"
+              >
+                {fullscreenError}
+              </p>
+            ) : null}
+          </div>
+          <div
+            aria-label="PDF page navigation"
+            className="flex h-12 shrink-0 items-center justify-center gap-3 border-t border-[var(--border)] bg-[var(--surface2)] px-4"
+          >
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={!selectedSource || page <= 1}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] bg-[var(--surface)] text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft aria-hidden="true" className="size-4" />
+            </button>
+            <span className="min-w-20 text-center text-xs text-[var(--dim)]">
+              Page {page} / {pageCount}
+            </span>
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={!selectedSource || page >= pageCount}
+              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+              className="inline-flex size-8 items-center justify-center rounded-md border border-[var(--border2)] bg-[var(--surface)] text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  };
+
+  return (
+    <main className="mx-auto flex w-full flex-col gap-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="mb-[0.2rem] text-[1.35rem] font-bold text-[var(--text-h)]">Library</h1>
+          <p className="text-[0.9rem] text-[var(--dim)]">
+            Read and manage your uploaded PDF documents
+          </p>
         </div>
-      )}
+      </header>
+
+      {renderLibrary()}
     </main>
   );
 };

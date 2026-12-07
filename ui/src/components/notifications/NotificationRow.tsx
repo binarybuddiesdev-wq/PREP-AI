@@ -32,13 +32,8 @@ export const NotificationRow = ({
       className={cn(
         'group relative flex gap-3 border-b px-4 py-3 last:border-b-0',
         isDark ? 'border-white/[0.06]' : 'border-zinc-100',
-        notification.readAt
-          ? isDark
-            ? 'bg-transparent'
-            : 'bg-white'
-          : isDark
-            ? 'bg-amber-300/[0.045]'
-            : 'bg-amber-50/70'
+        notification.readAt && (isDark ? 'bg-transparent' : 'bg-white'),
+        !notification.readAt && (isDark ? 'bg-amber-300/[0.045]' : 'bg-amber-50/70')
       )}
     >
       <span

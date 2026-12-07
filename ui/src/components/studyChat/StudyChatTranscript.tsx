@@ -19,6 +19,63 @@ export const StudyChatTranscript = (props: IStudyChatTranscriptProps) => {
     onNewConversation,
   } = props;
 
+  const renderBody = () => {
+    if (isLoading) {
+      return (
+        <p
+          role="status"
+          className={`m-auto flex items-center gap-2 text-sm ${theme === 'dark' ? 'text-zinc-500' : 'text-zinc-600'}`}
+        >
+          <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-amber-500" />
+          Loading conversation…
+        </p>
+      );
+    }
+    if (errorMessage) {
+      return (
+        <div role="alert" className="m-auto max-w-xs text-center">
+          <p
+            className={`text-sm leading-5 ${theme === 'dark' ? 'text-rose-300' : 'text-rose-700'}`}
+          >
+            {errorMessage}
+          </p>
+          {onRetry && (
+            <button
+              type="button"
+              className={`mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-amber-400 ${theme === 'dark' ? 'border-white/10 text-zinc-200 hover:bg-white/[0.06]' : 'border-zinc-300 text-zinc-800 hover:bg-zinc-100'}`}
+              onClick={onRetry}
+            >
+              <RotateCw aria-hidden="true" className="size-3.5" />
+              Retry loading conversation
+            </button>
+          )}
+          {onBackToList && (
+            <button
+              type="button"
+              className={`mt-2 inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-amber-400 ${theme === 'dark' ? 'text-zinc-300 hover:bg-white/[0.06]' : 'text-zinc-700 hover:bg-zinc-100'}`}
+              onClick={onBackToList}
+            >
+              Back to conversations
+            </button>
+          )}
+        </div>
+      );
+    }
+    if (messages.length === 0) {
+      return (
+        <div
+          className={`mr-auto max-w-[85%] rounded-xl rounded-bl-[4px] border px-4 py-3 text-[0.85rem] leading-[1.5] ${theme === 'dark' ? 'border-white/[0.08] bg-white/[0.04] text-zinc-300' : 'border-black/[0.06] bg-black/[0.03] text-zinc-700'}`}
+        >
+          Hi! I&apos;m PrepAI&apos;s assistant. Ask me anything about coding, interview prep, or how
+          to use the platform.
+        </div>
+      );
+    }
+    return messages.map((message, index) => (
+      <StudyChatMessage key={`${message.createdAt}-${index}`} message={message} theme={theme} />
+    ));
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
@@ -27,57 +84,7 @@ export const StudyChatTranscript = (props: IStudyChatTranscriptProps) => {
         aria-live="polite"
         className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-4 ${theme === 'dark' ? 'text-zinc-100' : 'text-zinc-900'}`}
       >
-        {isLoading ? (
-          <p
-            role="status"
-            className={`m-auto flex items-center gap-2 text-sm ${theme === 'dark' ? 'text-zinc-500' : 'text-zinc-600'}`}
-          >
-            <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-amber-500" />
-            Loading conversation…
-          </p>
-        ) : errorMessage ? (
-          <div role="alert" className="m-auto max-w-xs text-center">
-            <p
-              className={`text-sm leading-5 ${theme === 'dark' ? 'text-rose-300' : 'text-rose-700'}`}
-            >
-              {errorMessage}
-            </p>
-            {onRetry && (
-              <button
-                type="button"
-                className={`mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-amber-400 ${theme === 'dark' ? 'border-white/10 text-zinc-200 hover:bg-white/[0.06]' : 'border-zinc-300 text-zinc-800 hover:bg-zinc-100'}`}
-                onClick={onRetry}
-              >
-                <RotateCw aria-hidden="true" className="size-3.5" />
-                Retry loading conversation
-              </button>
-            )}
-            {onBackToList && (
-              <button
-                type="button"
-                className={`mt-2 inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-amber-400 ${theme === 'dark' ? 'text-zinc-300 hover:bg-white/[0.06]' : 'text-zinc-700 hover:bg-zinc-100'}`}
-                onClick={onBackToList}
-              >
-                Back to conversations
-              </button>
-            )}
-          </div>
-        ) : messages.length === 0 ? (
-          <div
-            className={`mr-auto max-w-[85%] rounded-xl rounded-bl-[4px] border px-4 py-3 text-[0.85rem] leading-[1.5] ${theme === 'dark' ? 'border-white/[0.08] bg-white/[0.04] text-zinc-300' : 'border-black/[0.06] bg-black/[0.03] text-zinc-700'}`}
-          >
-            Hi! I&apos;m PrepAI&apos;s assistant. Ask me anything about coding, interview prep, or
-            how to use the platform.
-          </div>
-        ) : (
-          messages.map((message, index) => (
-            <StudyChatMessage
-              key={`${message.createdAt}-${index}`}
-              message={message}
-              theme={theme}
-            />
-          ))
-        )}
+        {renderBody()}
         {!isLoading && !errorMessage && isSending && (
           <p
             role="status"

@@ -21,46 +21,26 @@ export const CodingSubmissionDetail = (props: ICodingSubmissionDetailProps) => {
   const { answer, problemTitle } = props;
   const review = answer.aiReviewJson;
 
-  return (
-    <article className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 sm:p-4">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-[var(--text-h)]">{problemTitle}</h3>
-          <p className="mt-1 text-xs text-[var(--dim)]">{languageLabels[answer.language]}</p>
-        </div>
-        <span
-          className={`rounded-full px-2 py-1 text-xs font-medium ${
-            answer.status === 'accepted'
-              ? 'bg-[var(--green-bg)] text-[var(--success-strong)]'
-              : 'bg-[var(--red-bg)] text-[var(--danger-strong)]'
-          }`}
-        >
-          {verdictLabels[answer.status]}
-        </span>
-      </header>
-      <p className="mt-3 text-xs text-[var(--dim)]">
-        {answer.testCasesPassed} / {answer.testCasesTotal} tests passed
-      </p>
-      <div className="mt-3">
-        <h4 className="text-xs font-medium uppercase tracking-wide text-[var(--dim)]">
-          Submitted code
-        </h4>
-        <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-[var(--bg2)] p-3 text-xs leading-5 text-[var(--text)]">
-          <code>{answer.code}</code>
-        </pre>
-      </div>
-      {answer.aiReviewStatus === 'queued' || answer.aiReviewStatus === 'running' ? (
+  const renderReview = () => {
+    if (answer.aiReviewStatus === 'queued' || answer.aiReviewStatus === 'running') {
+      return (
         <p className="mt-3 text-sm text-[var(--dim)]" role="status">
           {answer.aiReviewStatus === 'queued' ? 'AI review queued.' : 'AI review in progress.'}
         </p>
-      ) : answer.aiReviewStatus === 'failed' ? (
+      );
+    }
+    if (answer.aiReviewStatus === 'failed') {
+      return (
         <p
           className="mt-3 rounded-md bg-[var(--red-bg)] p-3 text-sm text-[var(--danger-strong)]"
           role="alert"
         >
           {reviewFailureMessage(answer.aiReviewFailureMessage)}
         </p>
-      ) : answer.aiReviewStatus === 'completed' && review ? (
+      );
+    }
+    if (answer.aiReviewStatus === 'completed' && review) {
+      return (
         <section className="mt-4 border-t border-[var(--border)] pt-3">
           <h4 className="text-sm font-semibold text-[var(--purple-strong)]">AI review</h4>
           <p className="mt-2 text-sm leading-6 text-[var(--text)]">{review.summary}</p>
@@ -95,7 +75,40 @@ export const CodingSubmissionDetail = (props: ICodingSubmissionDetailProps) => {
             </div>
           ) : null}
         </section>
-      ) : null}
+      );
+    }
+    return null;
+  };
+
+  return (
+    <article className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 sm:p-4">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text-h)]">{problemTitle}</h3>
+          <p className="mt-1 text-xs text-[var(--dim)]">{languageLabels[answer.language]}</p>
+        </div>
+        <span
+          className={`rounded-full px-2 py-1 text-xs font-medium ${
+            answer.status === 'accepted'
+              ? 'bg-[var(--green-bg)] text-[var(--success-strong)]'
+              : 'bg-[var(--red-bg)] text-[var(--danger-strong)]'
+          }`}
+        >
+          {verdictLabels[answer.status]}
+        </span>
+      </header>
+      <p className="mt-3 text-xs text-[var(--dim)]">
+        {answer.testCasesPassed} / {answer.testCasesTotal} tests passed
+      </p>
+      <div className="mt-3">
+        <h4 className="text-xs font-medium uppercase tracking-wide text-[var(--dim)]">
+          Submitted code
+        </h4>
+        <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-[var(--bg2)] p-3 text-xs leading-5 text-[var(--text)]">
+          <code>{answer.code}</code>
+        </pre>
+      </div>
+      {renderReview()}
     </article>
   );
 };

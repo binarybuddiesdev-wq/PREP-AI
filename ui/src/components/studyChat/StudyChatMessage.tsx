@@ -6,6 +6,11 @@ export const StudyChatMessage = ({ message, theme = 'dark' }: IStudyChatMessageP
   const isUser = message.role === 'user';
   const isDarkTheme = theme === 'dark';
 
+  const assistantTone = isDarkTheme
+    ? 'rounded-bl-md border border-white/[0.07] bg-white/[0.04] text-zinc-200'
+    : 'rounded-bl-md border border-zinc-200 bg-zinc-100 text-zinc-800';
+  const bubbleTone = isUser ? 'rounded-br-md bg-amber-300 text-zinc-950' : assistantTone;
+
   return (
     <article
       aria-label={isUser ? 'Your message' : 'PrepAI Assistant message'}
@@ -23,11 +28,7 @@ export const StudyChatMessage = ({ message, theme = 'dark' }: IStudyChatMessageP
       </span>
       <p
         className={`max-w-full break-words rounded-2xl px-3.5 py-2.5 text-sm leading-5 whitespace-pre-wrap ${
-          isUser
-            ? 'rounded-br-md bg-amber-300 text-zinc-950'
-            : isDarkTheme
-              ? 'rounded-bl-md border border-white/[0.07] bg-white/[0.04] text-zinc-200'
-              : 'rounded-bl-md border border-zinc-200 bg-zinc-100 text-zinc-800'
+          bubbleTone
         }`}
       >
         {message.content}

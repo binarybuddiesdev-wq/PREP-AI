@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { ROUTES } from '@/core';
-import { getApiErrorMessage } from '@/utils';
+import { getApiErrorMessage, getScoreMark, getScoreToneClass } from '@/utils';
 import { DashboardPracticeCoding } from './DashboardPracticeCoding';
 import { ScoreTrendChart } from './ScoreTrendChart';
 import type { IDashboardPanelStatus, IDashboardOverviewProps } from './DashboardOverview.types';
@@ -89,6 +89,13 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
     (settingsStatus.isPending ||
       settingsStatus.isError ||
       summary.setupChecklist.some((item) => !item.isComplete));
+
+  const metricStatus = (label: string) => {
+    const status = label === 'Problems Solved' ? codingStatus : theoryStatus;
+    if (status.isError) return 'error';
+    if (status.isPending) return 'pending';
+    return 'ready';
+  };
 
   const metricCards = [
     {
@@ -194,7 +201,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
                 <metric.icon className="size-[18px]" />
               </span>
             </div>
-            {theoryStatus.isError && metric.label !== 'Problems Solved' ? (
+            {metricStatus(metric.label) === 'error' && (
               <p
                 role="status"
                 className="mt-2 text-[1.7rem] font-bold text-[var(--dim)]"
@@ -202,23 +209,13 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
               >
                 —
               </p>
-            ) : metric.label === 'Problems Solved' && codingStatus.isError ? (
-              <p
-                role="status"
-                className="mt-2 text-[1.7rem] font-bold text-[var(--dim)]"
-                aria-label="Unavailable"
-              >
-                —
-              </p>
-            ) : theoryStatus.isPending && metric.label !== 'Problems Solved' ? (
+            )}
+            {metricStatus(metric.label) === 'pending' && (
               <p role="status" className="mt-2 text-[1.7rem] font-bold text-[var(--dim)]">
                 …
               </p>
-            ) : metric.label === 'Problems Solved' && codingStatus.isPending ? (
-              <p role="status" className="mt-2 text-[1.7rem] font-bold text-[var(--dim)]">
-                …
-              </p>
-            ) : (
+            )}
+            {metricStatus(metric.label) === 'ready' && (
               <p className={`mt-2 text-[1.7rem] font-bold tabular-nums ${metric.tone}`}>
                 {metric.value}
               </p>
@@ -313,20 +310,14 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
                             ) : (
                               <span
                                 aria-label={`Score: ${formatScore(session.averageScore)} out of 10`}
-                                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[0.6rem] font-medium leading-none sm:px-2 sm:text-[0.7rem] ${
-                                  session.averageScore >= 7
-                                    ? 'bg-[var(--green-bg)] text-[var(--success-strong)]'
-                                    : session.averageScore >= 5
-                                      ? 'bg-[var(--accent-bg)] text-[var(--accent-strong)]'
-                                      : 'bg-[var(--red-bg)] text-[var(--danger-strong)]'
-                                }`}
+                                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[0.6rem] font-medium leading-none sm:px-2 sm:text-[0.7rem] ${getScoreToneClass(session.averageScore)}`}
                               >
-                                {session.averageScore >= 7 ? (
+                                {getScoreMark(session.averageScore) === 'check' ? (
                                   <Check aria-hidden="true" className="size-3" />
-                                ) : session.averageScore >= 5 ? (
-                                  <span aria-hidden="true">~</span>
                                 ) : (
-                                  <span aria-hidden="true">!</span>
+                                  <span aria-hidden="true">
+                                    {getScoreMark(session.averageScore)}
+                                  </span>
                                 )}
                                 {formatScore(session.averageScore)}
                               </span>

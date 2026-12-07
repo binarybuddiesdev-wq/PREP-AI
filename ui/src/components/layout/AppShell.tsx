@@ -164,11 +164,12 @@ export const AppShell = (props: IAppShellProps) => {
                     const isAvailable = route !== null;
                     const itemClassName = cn(
                       'group flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
-                      isActive
-                        ? 'bg-[var(--app-shell-nav-active-bg)] text-[var(--app-shell-nav-active-text)]'
-                        : isDarkTheme
+                      isActive &&
+                        'bg-[var(--app-shell-nav-active-bg)] text-[var(--app-shell-nav-active-text)]',
+                      !isActive &&
+                        (isDarkTheme
                           ? 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
-                          : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900',
+                          : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'),
                       !isAvailable && 'cursor-not-allowed opacity-60',
                       isCollapsed && 'min-[769px]:justify-center min-[769px]:px-0'
                     );

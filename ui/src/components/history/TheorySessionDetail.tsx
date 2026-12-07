@@ -4,6 +4,11 @@ import type { ITheoryAnswer } from '@/core';
 import { formatDate } from '@/utils';
 import type { ITheorySessionDetailProps } from './TheorySessionDetail.types';
 
+const MODE_LABELS: Record<string, string> = {
+  weak: 'Weak areas',
+  pdf: 'PDF study',
+};
+
 const hasPendingEvaluation = (answers: ITheoryAnswer[]) =>
   answers.some((answer) => answer.status === 'queued' || answer.status === 'running');
 
@@ -27,12 +32,7 @@ export const TheorySessionDetail = (props: ITheorySessionDetailProps) => {
   const hasActiveEvaluation = hasPendingEvaluation(session.answers);
   const averageScore =
     scoredAnswers.length > 0 ? `${session.avgScore.toFixed(1)} / 10` : 'No scored answers';
-  const modeLabel =
-    session.mode === 'weak'
-      ? 'Weak areas'
-      : session.mode === 'pdf'
-        ? 'PDF study'
-        : 'Topic practice';
+  const modeLabel = MODE_LABELS[session.mode] ?? 'Topic practice';
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-5">

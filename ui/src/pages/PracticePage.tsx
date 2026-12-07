@@ -382,47 +382,56 @@ export const PracticePage = () => {
       ) : null}
       <PracticeSetup
         mode={mode}
-        topicId={topicId}
         difficulty={difficulty}
         totalQuestions={totalQuestions}
         timeLimitSeconds={timeLimitSeconds}
-        isLocalTestMode={isLocalTestMode}
-        maxQuestionsPerSession={maxQuestionsPerSession}
         isPremium={isPremium}
-        dailySessions={theoryStatsQuery.data?.dailySessions ?? null}
-        isDailySessionsLoading={theoryStatsQuery.isPending}
-        isDailySessionsFetching={theoryStatsQuery.isFetching}
-        dailySessionsError={dailySessionsError}
-        onRetryDailySessions={
-          isTheoryStatsAuthExpired ? null : () => void theoryStatsQuery.refetch()
-        }
-        topics={topicsQuery.data ?? []}
-        weakAreas={weakAreasQuery.data ?? []}
-        pdfSources={pdfSourcesQuery.data ?? []}
-        selectedPdfIds={selectedPdfIds}
-        isPdfSourcesLoading={pdfSourcesQuery.isPending}
-        pdfSourcesError={pdfSourcesQuery.isError ? pdfSourcesQuery.error.message : null}
-        onRetryPdfSources={() => void pdfSourcesQuery.refetch()}
-        onPdfSelectionChange={setSelectedPdfIds}
-        onManageDocuments={() => navigate(ROUTES.settingsDocuments)}
-        isTopicsLoading={topicsQuery.isPending}
-        topicsError={topicsQuery.isError ? topicsQuery.error.message : null}
-        onRetryTopics={() => void topicsQuery.refetch()}
-        isWeakAreasLoading={weakAreasQuery.isPending}
-        weakAreasError={weakAreasQuery.isError ? weakAreasQuery.error.message : null}
-        onRetryWeakAreas={() => void weakAreasQuery.refetch()}
-        isStarting={practice.isStarting}
-        startError={practice.startError}
+        localTest={{
+          isEnabled: isLocalTestMode,
+          maxQuestionsPerSession,
+          onQuestionCountChange: (count) =>
+            setTestQuestionCount(Math.max(1, Math.min(maxQuestionsPerSession, Math.floor(count)))),
+        }}
+        quota={{
+          dailySessions: theoryStatsQuery.data?.dailySessions ?? null,
+          isLoading: theoryStatsQuery.isPending,
+          isFetching: theoryStatsQuery.isFetching,
+          error: dailySessionsError,
+          onRetry: isTheoryStatsAuthExpired ? null : () => void theoryStatsQuery.refetch(),
+        }}
+        topics={{
+          items: topicsQuery.data ?? [],
+          selectedId: topicId,
+          isLoading: topicsQuery.isPending,
+          error: topicsQuery.isError ? topicsQuery.error.message : null,
+          onRetry: () => void topicsQuery.refetch(),
+          onSelect: setTopicId,
+        }}
+        weakAreas={{
+          items: weakAreasQuery.data ?? [],
+          isLoading: weakAreasQuery.isPending,
+          error: weakAreasQuery.isError ? weakAreasQuery.error.message : null,
+          onRetry: () => void weakAreasQuery.refetch(),
+        }}
+        pdf={{
+          sources: pdfSourcesQuery.data ?? [],
+          selectedIds: selectedPdfIds,
+          isLoading: pdfSourcesQuery.isPending,
+          error: pdfSourcesQuery.isError ? pdfSourcesQuery.error.message : null,
+          onRetry: () => void pdfSourcesQuery.refetch(),
+          onSelectionChange: setSelectedPdfIds,
+          onManage: () => navigate(ROUTES.settingsDocuments),
+        }}
+        start={{
+          isStarting: practice.isStarting,
+          error: practice.startError,
+          onStart: handleStart,
+        }}
         onModeChange={setMode}
-        onTopicChange={setTopicId}
         onDifficultyChange={(nextDifficulty) => {
           difficultyWasChanged.current = true;
           setDifficulty(nextDifficulty);
         }}
-        onTestQuestionCountChange={(count) =>
-          setTestQuestionCount(Math.max(1, Math.min(maxQuestionsPerSession, Math.floor(count))))
-        }
-        onStart={handleStart}
       />
     </div>
   );

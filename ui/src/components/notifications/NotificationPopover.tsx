@@ -45,6 +45,51 @@ export const NotificationPopover = (props: INotificationPopoverProps) => {
       : 'bg-amber-400 text-zinc-950 hover:bg-amber-300'
   );
 
+  const renderList = () => {
+    if (isLoading && notifications.length === 0) {
+      return (
+        <div
+          role="status"
+          className="flex min-h-28 items-center justify-center gap-2 text-xs text-zinc-500"
+        >
+          <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-amber-500" />
+          Loading notifications
+        </div>
+      );
+    }
+    if (notifications.length === 0 && hasLoaded) {
+      return (
+        <div className="px-6 py-10 text-center">
+          <Bell
+            aria-hidden="true"
+            className={cn('mx-auto size-6', isDark ? 'text-zinc-600' : 'text-zinc-400')}
+          />
+          <p className={cn('mt-3 text-sm font-medium', isDark ? 'text-zinc-200' : 'text-zinc-800')}>
+            You are all caught up
+          </p>
+          <p className={cn('mt-1 text-xs', isDark ? 'text-zinc-500' : 'text-zinc-600')}>
+            New updates will appear here.
+          </p>
+        </div>
+      );
+    }
+    return (
+      <ul aria-label="Notification list" className="min-h-0 max-h-80 flex-1 overflow-y-auto">
+        {notifications.map((notification) => (
+          <NotificationRow
+            key={notification.id}
+            notification={notification}
+            theme={theme}
+            isBusy={isMarkingAllRead || pendingNotificationId === notification.id}
+            onMarkRead={onMarkRead}
+            onDelete={onDelete}
+            onOpenNotification={(href) => onOpenNotification(notification, href)}
+          />
+        ))}
+      </ul>
+    );
+  };
+
   return (
     <Popover.Root open={isOpen} onOpenChange={(open) => onOpenChange(open)}>
       <Popover.Trigger
@@ -165,50 +210,7 @@ export const NotificationPopover = (props: INotificationPopoverProps) => {
               </p>
             )}
 
-            {isLoading && notifications.length === 0 ? (
-              <div
-                role="status"
-                className="flex min-h-28 items-center justify-center gap-2 text-xs text-zinc-500"
-              >
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-amber-500" />
-                Loading notifications
-              </div>
-            ) : notifications.length === 0 && hasLoaded ? (
-              <div className="px-6 py-10 text-center">
-                <Bell
-                  aria-hidden="true"
-                  className={cn('mx-auto size-6', isDark ? 'text-zinc-600' : 'text-zinc-400')}
-                />
-                <p
-                  className={cn(
-                    'mt-3 text-sm font-medium',
-                    isDark ? 'text-zinc-200' : 'text-zinc-800'
-                  )}
-                >
-                  You are all caught up
-                </p>
-                <p className={cn('mt-1 text-xs', isDark ? 'text-zinc-500' : 'text-zinc-600')}>
-                  New updates will appear here.
-                </p>
-              </div>
-            ) : (
-              <ul
-                aria-label="Notification list"
-                className="min-h-0 max-h-80 flex-1 overflow-y-auto"
-              >
-                {notifications.map((notification) => (
-                  <NotificationRow
-                    key={notification.id}
-                    notification={notification}
-                    theme={theme}
-                    isBusy={isMarkingAllRead || pendingNotificationId === notification.id}
-                    onMarkRead={onMarkRead}
-                    onDelete={onDelete}
-                    onOpenNotification={(href) => onOpenNotification(notification, href)}
-                  />
-                ))}
-              </ul>
-            )}
+            {renderList()}
 
             {hasMore && (
               <footer

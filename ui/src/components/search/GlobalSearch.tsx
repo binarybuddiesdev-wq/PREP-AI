@@ -28,6 +28,9 @@ export const GlobalSearch = (props: IGlobalSearchProps) => {
       ? `${searchId}-option-${results[activeIndex].type}-${results[activeIndex].id}`
       : undefined;
   const isLight = theme === 'light';
+  const idleResultTone = isLight
+    ? 'text-zinc-800 hover:bg-zinc-100'
+    : 'text-zinc-200 hover:bg-white/[0.05]';
 
   useEffect(() => {
     const openFromKeyboard: (event: WindowEventMap['keydown']) => void = (event) => {
@@ -144,7 +147,7 @@ export const GlobalSearch = (props: IGlobalSearchProps) => {
                   id={optionId}
                   aria-label={`${result.label} ${result.category}`}
                   aria-selected={isActive}
-                  className={`flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none ${isActive ? 'bg-amber-400/15 text-amber-200' : isLight ? 'text-zinc-800 hover:bg-zinc-100' : 'text-zinc-200 hover:bg-white/[0.05]'}`}
+                  className={`flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none ${isActive ? 'bg-amber-400/15 text-amber-200' : idleResultTone}`}
                   onClick={() => selectResult(result)}
                   onMouseMove={() => setActiveIndex(index)}
                   role="option"

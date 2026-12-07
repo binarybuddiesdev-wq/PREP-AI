@@ -68,6 +68,12 @@ const getSubscriptionLabel = (subscription: IPaymentSubscription): string => {
   }
 };
 
+const PLAN_DESCRIPTIONS: Record<string, string> = {
+  PREMIUM: 'Premium access with expanded daily limits',
+  ADMIN: 'Administrative access includes all product capabilities.',
+  FREE: 'Basic access with daily limits',
+};
+
 export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
   const { role, usage, billing, localTestMode } = props;
   const [selectedPlan, setSelectedPlan] = useState<PaymentPlan>('yearly');
@@ -82,6 +88,107 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
   const isSubscriptionInProgress =
     Boolean(subscription) &&
     !['cancelled', 'completed', 'expired'].includes(subscription?.status ?? '');
+
+  const renderUsage = () => {
+    if (usage.isLoading) {
+      return (
+        <p role="status" className="flex min-h-20 items-center gap-2 text-xs text-[var(--dim)]">
+          <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+          Loading usage
+        </p>
+      );
+    }
+    if (usage.errorMessage) {
+      return (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[var(--danger-strong)]">{usage.errorMessage}</p>
+          <button
+            type="button"
+            onClick={usage.onRetry}
+            className="min-h-8 rounded-md px-2 text-xs font-semibold text-[var(--accent-strong)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          >
+            Retry usage
+          </button>
+        </div>
+      );
+    }
+    if (usage.theoryStats && usage.codingStats) {
+      return (
+        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Daily limits">
+          <SettingsUsageMetric
+            label="Practice Sessions"
+            value={`${usage.theoryStats.dailySessions.used} / ${usage.theoryStats.dailySessions.limit}`}
+          />
+          <SettingsUsageMetric
+            label="Questions per Session"
+            value={`${usage.theoryStats.questionsPerSession}`}
+          />
+          <SettingsUsageMetric
+            label="Coding Problems"
+            value={`${usage.codingStats.dailySolved.used} / ${usage.codingStats.dailySolved.limit}`}
+          />
+          <SettingsUsageMetric
+            label="AI Reviews"
+            value={`${usage.codingStats.dailyReviews.used} / ${usage.codingStats.dailyReviews.limit}`}
+          />
+        </dl>
+      );
+    }
+    return <p className="text-xs text-[var(--dim)]">Usage details are not available yet.</p>;
+  };
+
+  const renderBilling = () => {
+    if (billing.isLoading) {
+      return (
+        <p role="status" className="mt-4 flex items-center gap-2 text-xs text-[var(--dim)]">
+          <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+          Loading subscription details
+        </p>
+      );
+    }
+    if (billing.errorMessage) {
+      return (
+        <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[var(--danger-strong)]">{billing.errorMessage}</p>
+          <button
+            type="button"
+            onClick={billing.onRetry}
+            className="min-h-8 rounded-md px-2 text-xs font-semibold text-[var(--accent-strong)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          >
+            Retry subscription
+          </button>
+        </div>
+      );
+    }
+    if (subscription) {
+      return (
+        <div className="mt-4 border-t border-[var(--border)] pt-3">
+          <p className="text-xs font-medium text-[var(--text)]">
+            {getSubscriptionLabel(subscription)}
+          </p>
+          {subscription.cancelAtPeriodEnd && premiumEndDate && (
+            <p className="mt-1 text-xs leading-5 text-[var(--dim)]">
+              Premium access remains available until {premiumEndDate}.
+            </p>
+          )}
+          {subscription.status === 'active' && role !== 'PREMIUM' && (
+            <p className="mt-1 text-xs leading-5 text-[var(--dim)]">
+              Razorpay reports an active subscription. PrepAI will apply Premium access after server
+              verification.
+            </p>
+          )}
+          {['creating', 'created', 'authenticated', 'pending', 'halted'].includes(
+            subscription.status
+          ) && (
+            <p className="mt-1 text-xs leading-5 text-[var(--dim)]">
+              Payment is not confirmed yet. Your plan updates after Razorpay confirms it.
+            </p>
+          )}
+        </div>
+      );
+    }
+    return null;
+  };
 
   return (
     <section aria-label="Plan and billing" className="space-y-6">
@@ -123,16 +230,12 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
           <span
             className={`inline-flex min-h-7 items-center rounded-lg px-3 text-xs font-bold uppercase tracking-wide ${role === 'PREMIUM' || role === 'ADMIN' ? 'bg-[var(--accent-bg)] text-[var(--accent-strong)]' : 'bg-[var(--bg2)] text-[var(--dim)]'}`}
           >
-            {role === 'ADMIN' ? 'ADMIN' : role === 'PREMIUM' ? 'PREMIUM' : 'FREE'}
+            {role === 'ADMIN' || role === 'PREMIUM' ? role : 'FREE'}
           </span>
           <div className="min-w-0 flex-1">
             <h3 className="text-lg font-semibold text-[var(--text-h)]">{getPlanLabel(role)}</h3>
             <p className="text-xs leading-5 text-[var(--dim)]">
-              {role === 'PREMIUM'
-                ? 'Premium access with expanded daily limits'
-                : role === 'ADMIN'
-                  ? 'Administrative access includes all product capabilities.'
-                  : 'Basic access with daily limits'}
+              {PLAN_DESCRIPTIONS[role] ?? PLAN_DESCRIPTIONS.FREE}
             </p>
           </div>
           {(role === 'PREMIUM' || role === 'ADMIN') && (
@@ -143,47 +246,7 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
           )}
         </div>
 
-        {billing.isLoading ? (
-          <p role="status" className="mt-4 flex items-center gap-2 text-xs text-[var(--dim)]">
-            <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-            Loading subscription details
-          </p>
-        ) : billing.errorMessage ? (
-          <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[var(--danger-strong)]">{billing.errorMessage}</p>
-            <button
-              type="button"
-              onClick={billing.onRetry}
-              className="min-h-8 rounded-md px-2 text-xs font-semibold text-[var(--accent-strong)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-            >
-              Retry subscription
-            </button>
-          </div>
-        ) : subscription ? (
-          <div className="mt-4 border-t border-[var(--border)] pt-3">
-            <p className="text-xs font-medium text-[var(--text)]">
-              {getSubscriptionLabel(subscription)}
-            </p>
-            {subscription.cancelAtPeriodEnd && premiumEndDate && (
-              <p className="mt-1 text-xs leading-5 text-[var(--dim)]">
-                Premium access remains available until {premiumEndDate}.
-              </p>
-            )}
-            {subscription.status === 'active' && role !== 'PREMIUM' && (
-              <p className="mt-1 text-xs leading-5 text-[var(--dim)]">
-                Razorpay reports an active subscription. PrepAI will apply Premium access after
-                server verification.
-              </p>
-            )}
-            {['creating', 'created', 'authenticated', 'pending', 'halted'].includes(
-              subscription.status
-            ) && (
-              <p className="mt-1 text-xs leading-5 text-[var(--dim)]">
-                Payment is not confirmed yet. Your plan updates after Razorpay confirms it.
-              </p>
-            )}
-          </div>
-        ) : null}
+        {renderBilling()}
 
         {checkoutUrl && (
           <a
@@ -259,44 +322,7 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
           </div>
         )}
 
-        {usage.isLoading ? (
-          <p role="status" className="flex min-h-20 items-center gap-2 text-xs text-[var(--dim)]">
-            <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-            Loading usage
-          </p>
-        ) : usage.errorMessage ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[var(--danger-strong)]">{usage.errorMessage}</p>
-            <button
-              type="button"
-              onClick={usage.onRetry}
-              className="min-h-8 rounded-md px-2 text-xs font-semibold text-[var(--accent-strong)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-            >
-              Retry usage
-            </button>
-          </div>
-        ) : usage.theoryStats && usage.codingStats ? (
-          <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Daily limits">
-            <SettingsUsageMetric
-              label="Practice Sessions"
-              value={`${usage.theoryStats.dailySessions.used} / ${usage.theoryStats.dailySessions.limit}`}
-            />
-            <SettingsUsageMetric
-              label="Questions per Session"
-              value={`${usage.theoryStats.questionsPerSession}`}
-            />
-            <SettingsUsageMetric
-              label="Coding Problems"
-              value={`${usage.codingStats.dailySolved.used} / ${usage.codingStats.dailySolved.limit}`}
-            />
-            <SettingsUsageMetric
-              label="AI Reviews"
-              value={`${usage.codingStats.dailyReviews.used} / ${usage.codingStats.dailyReviews.limit}`}
-            />
-          </dl>
-        ) : (
-          <p className="text-xs text-[var(--dim)]">Usage details are not available yet.</p>
-        )}
+        {renderUsage()}
       </section>
 
       {role !== 'PREMIUM' && role !== 'ADMIN' && !isSubscriptionInProgress && (

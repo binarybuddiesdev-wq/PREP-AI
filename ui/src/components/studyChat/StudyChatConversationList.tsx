@@ -104,13 +104,8 @@ export const StudyChatConversationList = (props: IStudyChatConversationListProps
                   aria-current={isSelected ? 'true' : undefined}
                   className={cn(
                     'min-h-12 min-w-0 flex-1 rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-amber-400',
-                    isSelected
-                      ? isDarkTheme
-                        ? 'bg-white/[0.08]'
-                        : 'bg-zinc-100'
-                      : isDarkTheme
-                        ? 'hover:bg-white/[0.04]'
-                        : 'hover:bg-zinc-50'
+                    isSelected && (isDarkTheme ? 'bg-white/[0.08]' : 'bg-zinc-100'),
+                    !isSelected && (isDarkTheme ? 'hover:bg-white/[0.04]' : 'hover:bg-zinc-50')
                   )}
                   onClick={() => onSelect(conversation.id)}
                 >

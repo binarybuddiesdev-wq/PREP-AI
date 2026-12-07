@@ -7,6 +7,12 @@ import { ROUTES } from '@/core';
 import { formatBytes } from '@/utils';
 import type { IPdfDocumentManagerProps } from './PdfDocumentManager.types';
 
+const SOURCE_STATUS_TONES: Record<string, string> = {
+  ready: 'bg-[var(--green-bg)] text-[var(--success-strong)]',
+  failed: 'bg-[var(--red-bg)] text-[var(--danger-strong)]',
+  default: 'bg-[var(--accent-bg)] text-[var(--accent-strong)]',
+};
+
 const statusLabel = (status: IPdfSource['status']) => {
   if (status === 'ready') return 'Ready';
   if (status === 'failed') return 'Needs attention';
@@ -54,6 +60,146 @@ export const PdfDocumentManager = (props: IPdfDocumentManagerProps) => {
   const selectFirstPdf = (files: FileList | null) => {
     const file = files?.item?.(0) ?? files?.[0];
     if (file) onFilesSelected(file);
+  };
+
+  const renderDocuments = () => {
+    if (listError) {
+      return (
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--red-bg)] bg-[var(--red-bg)] p-4"
+        >
+          <p className="text-sm text-[var(--danger-strong)]">{listError}</p>
+          <button
+            type="button"
+            onClick={onRetryList}
+            className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border2)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          >
+            <RotateCw aria-hidden="true" className="size-3.5" />
+            Retry documents
+          </button>
+        </div>
+      );
+    }
+    if (isLoading) {
+      return (
+        <p
+          role="status"
+          className="rounded-xl border border-[var(--border)] p-5 text-sm text-[var(--dim)]"
+        >
+          Loading your documents…
+        </p>
+      );
+    }
+    if (sources.length === 0) {
+      return (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-8 text-center">
+          <FileText aria-hidden="true" className="mx-auto size-6 text-[var(--dim)]" />
+          <p className="mt-2 text-sm font-medium text-[var(--text-h)]">No documents yet</p>
+          <p className="mt-1 text-xs text-[var(--dim)]">Your uploaded PDFs will appear here.</p>
+        </div>
+      );
+    }
+    return (
+      <ul aria-labelledby="pdf-documents-title" className="space-y-2">
+        {sources.map((source) => {
+          const canReindex = source.status === 'ready' || source.status === 'failed';
+          const isConfirming = confirmingDeleteId === source.id;
+          return (
+            <li
+              key={source.id}
+              className="min-h-[4.375rem] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--red-bg)] text-[0.6rem] font-bold text-[var(--danger-strong)]">
+                    PDF
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-[var(--text)]">
+                      {source.displayName}
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--dim)]">
+                      {formatBytes(source.byteSize)}
+                      {source.pageCount === null ? '' : ` · ${source.pageCount} pages`}
+                    </p>
+                    {source.status === 'failed' ? (
+                      <p className="mt-1 max-w-2xl text-xs leading-5 text-[var(--danger-strong)]">
+                        {failureDescription(source.failureCode)}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pl-12 sm:shrink-0 sm:pl-0">
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[0.68rem] font-medium ${
+                      SOURCE_STATUS_TONES[source.status] ?? SOURCE_STATUS_TONES.default
+                    }`}
+                  >
+                    {statusLabel(source.status)}
+                  </span>
+                  {source.status === 'ready' ? (
+                    <Link
+                      to={`${ROUTES.library}?pdfId=${encodeURIComponent(source.id)}`}
+                      aria-label={`Open ${source.displayName} in Library`}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border2)] px-2.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      <BookOpen aria-hidden="true" className="size-3.5" />
+                      Open
+                    </Link>
+                  ) : null}
+                  {canReindex ? (
+                    <button
+                      type="button"
+                      disabled={reindexingId === source.id}
+                      onClick={() => onReindex(source.id)}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border2)] px-2.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
+                    >
+                      <RotateCw aria-hidden="true" className="size-3.5" />
+                      {reindexingId === source.id ? 'Queueing…' : 'Reindex'}
+                    </button>
+                  ) : null}
+                  {source.status !== 'deleting' && source.status !== 'deleted' ? (
+                    <button
+                      type="button"
+                      disabled={deletingId === source.id}
+                      aria-label={`Delete ${source.displayName}`}
+                      onClick={() => onRequestDelete(source.id)}
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-[var(--dim)] hover:bg-[var(--red-bg)] hover:text-[var(--danger-strong)] focus-visible:outline-2 focus-visible:outline-[var(--danger-strong)] disabled:opacity-60"
+                    >
+                      <Trash2 aria-hidden="true" className="size-4" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              {isConfirming ? (
+                <div className="mt-3 flex flex-col gap-2 rounded-lg border border-[var(--red-bg)] bg-[var(--red-bg)] p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-[var(--text)]">Delete {source.displayName}?</p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={onCancelDelete}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-md border border-[var(--border2)] px-2.5 text-xs text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      <X aria-hidden="true" className="size-3.5" />
+                      Keep document
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === source.id}
+                      onClick={onConfirmDelete}
+                      className="inline-flex min-h-8 items-center rounded-md border border-[var(--danger-strong)] bg-[var(--red-bg)] px-3 text-xs font-semibold text-[var(--danger-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--danger-strong)] disabled:opacity-60"
+                    >
+                      {deletingId === source.id ? 'Removing…' : 'Delete PDF'}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    );
   };
 
   return (
@@ -163,138 +309,7 @@ export const PdfDocumentManager = (props: IPdfDocumentManagerProps) => {
         <h2 id="pdf-documents-title" className="sr-only">
           Uploaded documents
         </h2>
-        {listError ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-[var(--red-bg)] bg-[var(--red-bg)] p-4"
-          >
-            <p className="text-sm text-[var(--danger-strong)]">{listError}</p>
-            <button
-              type="button"
-              onClick={onRetryList}
-              className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border2)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-            >
-              <RotateCw aria-hidden="true" className="size-3.5" />
-              Retry documents
-            </button>
-          </div>
-        ) : isLoading ? (
-          <p
-            role="status"
-            className="rounded-xl border border-[var(--border)] p-5 text-sm text-[var(--dim)]"
-          >
-            Loading your documents…
-          </p>
-        ) : sources.length === 0 ? (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-8 text-center">
-            <FileText aria-hidden="true" className="mx-auto size-6 text-[var(--dim)]" />
-            <p className="mt-2 text-sm font-medium text-[var(--text-h)]">No documents yet</p>
-            <p className="mt-1 text-xs text-[var(--dim)]">Your uploaded PDFs will appear here.</p>
-          </div>
-        ) : (
-          <ul aria-labelledby="pdf-documents-title" className="space-y-2">
-            {sources.map((source) => {
-              const canReindex = source.status === 'ready' || source.status === 'failed';
-              const isConfirming = confirmingDeleteId === source.id;
-              return (
-                <li
-                  key={source.id}
-                  className="min-h-[4.375rem] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--red-bg)] text-[0.6rem] font-bold text-[var(--danger-strong)]">
-                        PDF
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-[var(--text)]">
-                          {source.displayName}
-                        </p>
-                        <p className="mt-1 text-xs text-[var(--dim)]">
-                          {formatBytes(source.byteSize)}
-                          {source.pageCount === null ? '' : ` · ${source.pageCount} pages`}
-                        </p>
-                        {source.status === 'failed' ? (
-                          <p className="mt-1 max-w-2xl text-xs leading-5 text-[var(--danger-strong)]">
-                            {failureDescription(source.failureCode)}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 pl-12 sm:shrink-0 sm:pl-0">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[0.68rem] font-medium ${
-                          source.status === 'ready'
-                            ? 'bg-[var(--green-bg)] text-[var(--success-strong)]'
-                            : source.status === 'failed'
-                              ? 'bg-[var(--red-bg)] text-[var(--danger-strong)]'
-                              : 'bg-[var(--accent-bg)] text-[var(--accent-strong)]'
-                        }`}
-                      >
-                        {statusLabel(source.status)}
-                      </span>
-                      {source.status === 'ready' ? (
-                        <Link
-                          to={`${ROUTES.library}?pdfId=${encodeURIComponent(source.id)}`}
-                          aria-label={`Open ${source.displayName} in Library`}
-                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border2)] px-2.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                        >
-                          <BookOpen aria-hidden="true" className="size-3.5" />
-                          Open
-                        </Link>
-                      ) : null}
-                      {canReindex ? (
-                        <button
-                          type="button"
-                          disabled={reindexingId === source.id}
-                          onClick={() => onReindex(source.id)}
-                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border2)] px-2.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
-                        >
-                          <RotateCw aria-hidden="true" className="size-3.5" />
-                          {reindexingId === source.id ? 'Queueing…' : 'Reindex'}
-                        </button>
-                      ) : null}
-                      {source.status !== 'deleting' && source.status !== 'deleted' ? (
-                        <button
-                          type="button"
-                          disabled={deletingId === source.id}
-                          aria-label={`Delete ${source.displayName}`}
-                          onClick={() => onRequestDelete(source.id)}
-                          className="inline-flex size-8 items-center justify-center rounded-lg text-[var(--dim)] hover:bg-[var(--red-bg)] hover:text-[var(--danger-strong)] focus-visible:outline-2 focus-visible:outline-[var(--danger-strong)] disabled:opacity-60"
-                        >
-                          <Trash2 aria-hidden="true" className="size-4" />
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  {isConfirming ? (
-                    <div className="mt-3 flex flex-col gap-2 rounded-lg border border-[var(--red-bg)] bg-[var(--red-bg)] p-3 sm:flex-row sm:items-center sm:justify-between">
-                      <p className="text-sm text-[var(--text)]">Delete {source.displayName}?</p>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={onCancelDelete}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-md border border-[var(--border2)] px-2.5 text-xs text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                        >
-                          <X aria-hidden="true" className="size-3.5" />
-                          Keep document
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingId === source.id}
-                          onClick={onConfirmDelete}
-                          className="inline-flex min-h-8 items-center rounded-md border border-[var(--danger-strong)] bg-[var(--red-bg)] px-3 text-xs font-semibold text-[var(--danger-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--danger-strong)] disabled:opacity-60"
-                        >
-                          {deletingId === source.id ? 'Removing…' : 'Delete PDF'}
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {renderDocuments()}
 
         {actionError ? (
           <p role="alert" className="mt-3 text-sm text-[var(--danger-strong)]">

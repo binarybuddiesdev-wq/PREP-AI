@@ -65,9 +65,7 @@ export default tseslint.config(
   ),
   {
     // Chained ternaries hide branches; use a lookup map or if/else instead.
-    // `components/` is not enforced yet: its JSX loading/error/empty chains need
-    // state-view components extracted first (tracked in docs/WORKLOG.md).
-    files: ['src/{core,utils,service,data,logic,pages,app}/**/*.{ts,tsx}'],
+    files: ['src/{core,utils,service,data,logic,components,pages,app}/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.{ts,tsx}'],
     rules: { 'no-nested-ternary': 'error' },
   },

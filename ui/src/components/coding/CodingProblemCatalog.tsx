@@ -6,6 +6,11 @@ import type { ICodingProblemCatalogProps } from './CodingProblemCatalog.types';
 
 const DIFFICULTIES: readonly CodingDifficulty[] = ['Easy', 'Medium', 'Hard'];
 
+const DIFFICULTY_ACCENT_BORDER: Partial<Record<CodingDifficulty, string>> = {
+  Easy: 'border-l-[var(--green)]',
+  Medium: 'border-l-[var(--accent)]',
+};
+
 const topicFilterLabel = (topic: string) => (topic === 'Dynamic Programming' ? 'DP' : topic);
 
 const difficultyClassName: Record<CodingDifficulty, string> = {
@@ -133,7 +138,7 @@ export const CodingProblemCatalog = (props: ICodingProblemCatalogProps) => {
             <li key={problem.id}>
               <button
                 type="button"
-                className={`group relative mb-6 w-full overflow-hidden rounded-[14px] border bg-[var(--card)] p-0 text-left transition duration-300 hover:-translate-y-0.5 hover:border-[var(--border2)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${problem.isSolved ? 'border-l-[3px] border-l-[var(--green)] border-[var(--border)]' : problem.difficulty === 'Easy' ? 'border-l-[3px] border-l-[var(--green)] border-[var(--border)]' : problem.difficulty === 'Medium' ? 'border-l-[3px] border-l-[var(--accent)] border-[var(--border)]' : 'border-l-[3px] border-l-[var(--red)] border-[var(--border)]'}`}
+                className={`group relative mb-6 w-full overflow-hidden rounded-[14px] border bg-[var(--card)] p-0 text-left transition duration-300 hover:-translate-y-0.5 hover:border-[var(--border2)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] border-l-[3px] border-[var(--border)] ${problem.isSolved ? 'border-l-[var(--green)]' : (DIFFICULTY_ACCENT_BORDER[problem.difficulty] ?? 'border-l-[var(--red)]')}`}
                 onClick={() => onSelectProblem(problem.slug || problem.id)}
               >
                 <span className="block px-5 py-4">

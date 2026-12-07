@@ -54,43 +54,130 @@ const pdfSources: IPdfSource[] = [
   },
 ];
 
-const createProps = (overrides: Partial<IPracticeSetupProps> = {}): IPracticeSetupProps => ({
-  mode: 'topic',
-  topicId: '',
-  difficulty: 'Mid',
-  totalQuestions: 10,
-  isLocalTestMode: false,
-  maxQuestionsPerSession: 100,
-  isPremium: false,
-  dailySessions: null,
-  isDailySessionsLoading: false,
-  isDailySessionsFetching: false,
-  dailySessionsError: null,
-  onRetryDailySessions: vi.fn(),
-  topics,
-  weakAreas,
-  pdfSources,
-  selectedPdfIds: [],
-  isPdfSourcesLoading: false,
-  pdfSourcesError: null,
-  onRetryPdfSources: vi.fn(),
-  onPdfSelectionChange: vi.fn(),
-  onManageDocuments: vi.fn(),
-  isTopicsLoading: false,
-  topicsError: null,
-  onRetryTopics: vi.fn(),
-  isWeakAreasLoading: false,
-  weakAreasError: null,
-  onRetryWeakAreas: vi.fn(),
-  isStarting: false,
-  startError: null,
-  onModeChange: vi.fn(),
-  onTopicChange: vi.fn(),
-  onDifficultyChange: vi.fn(),
-  onTestQuestionCountChange: vi.fn(),
-  onStart: vi.fn(),
-  ...overrides,
-});
+type FlatProps = {
+  mode: IPracticeSetupProps['mode'];
+  topicId: string;
+  difficulty: TheoryDifficulty;
+  totalQuestions: number;
+  timeLimitSeconds: number;
+  isLocalTestMode: boolean;
+  maxQuestionsPerSession: number;
+  isPremium: boolean;
+  dailySessions: IPracticeSetupProps['quota']['dailySessions'];
+  isDailySessionsLoading: boolean;
+  isDailySessionsFetching: boolean;
+  dailySessionsError: string | null;
+  onRetryDailySessions: (() => void) | null;
+  topics: IPracticeTopic[];
+  weakAreas: ITheoryWeakArea[];
+  pdfSources: IPdfSource[];
+  selectedPdfIds: string[];
+  isPdfSourcesLoading: boolean;
+  pdfSourcesError: string | null;
+  onRetryPdfSources: () => void;
+  onPdfSelectionChange: (pdfIds: string[]) => void;
+  onManageDocuments: () => void;
+  isTopicsLoading: boolean;
+  topicsError: string | null;
+  onRetryTopics: () => void;
+  isWeakAreasLoading: boolean;
+  weakAreasError: string | null;
+  onRetryWeakAreas: () => void;
+  isStarting: boolean;
+  startError: string | null;
+  onModeChange: IPracticeSetupProps['onModeChange'];
+  onTopicChange: (topicId: string) => void;
+  onDifficultyChange: IPracticeSetupProps['onDifficultyChange'];
+  onTestQuestionCountChange: (count: number) => void;
+  onStart: () => void;
+};
+
+/** Flat overrides keep each test readable; this maps them onto the grouped props. */
+const createProps = (overrides: Partial<FlatProps> = {}): IPracticeSetupProps => {
+  const flat: FlatProps = {
+    mode: 'topic',
+    topicId: '',
+    difficulty: 'Mid',
+    totalQuestions: 10,
+    timeLimitSeconds: 0,
+    isLocalTestMode: false,
+    maxQuestionsPerSession: 100,
+    isPremium: false,
+    dailySessions: null,
+    isDailySessionsLoading: false,
+    isDailySessionsFetching: false,
+    dailySessionsError: null,
+    onRetryDailySessions: vi.fn(),
+    topics,
+    weakAreas,
+    pdfSources,
+    selectedPdfIds: [],
+    isPdfSourcesLoading: false,
+    pdfSourcesError: null,
+    onRetryPdfSources: vi.fn(),
+    onPdfSelectionChange: vi.fn(),
+    onManageDocuments: vi.fn(),
+    isTopicsLoading: false,
+    topicsError: null,
+    onRetryTopics: vi.fn(),
+    isWeakAreasLoading: false,
+    weakAreasError: null,
+    onRetryWeakAreas: vi.fn(),
+    isStarting: false,
+    startError: null,
+    onModeChange: vi.fn(),
+    onTopicChange: vi.fn(),
+    onDifficultyChange: vi.fn(),
+    onTestQuestionCountChange: vi.fn(),
+    onStart: vi.fn(),
+    ...overrides,
+  };
+  return {
+    mode: flat.mode,
+    difficulty: flat.difficulty,
+    totalQuestions: flat.totalQuestions,
+    timeLimitSeconds: flat.timeLimitSeconds,
+    isPremium: flat.isPremium,
+    localTest: {
+      isEnabled: flat.isLocalTestMode,
+      maxQuestionsPerSession: flat.maxQuestionsPerSession,
+      onQuestionCountChange: flat.onTestQuestionCountChange,
+    },
+    quota: {
+      dailySessions: flat.dailySessions,
+      isLoading: flat.isDailySessionsLoading,
+      isFetching: flat.isDailySessionsFetching,
+      error: flat.dailySessionsError,
+      onRetry: flat.onRetryDailySessions,
+    },
+    topics: {
+      items: flat.topics,
+      selectedId: flat.topicId,
+      isLoading: flat.isTopicsLoading,
+      error: flat.topicsError,
+      onRetry: flat.onRetryTopics,
+      onSelect: flat.onTopicChange,
+    },
+    weakAreas: {
+      items: flat.weakAreas,
+      isLoading: flat.isWeakAreasLoading,
+      error: flat.weakAreasError,
+      onRetry: flat.onRetryWeakAreas,
+    },
+    pdf: {
+      sources: flat.pdfSources,
+      selectedIds: flat.selectedPdfIds,
+      isLoading: flat.isPdfSourcesLoading,
+      error: flat.pdfSourcesError,
+      onRetry: flat.onRetryPdfSources,
+      onSelectionChange: flat.onPdfSelectionChange,
+      onManage: flat.onManageDocuments,
+    },
+    start: { isStarting: flat.isStarting, error: flat.startError, onStart: flat.onStart },
+    onModeChange: flat.onModeChange,
+    onDifficultyChange: flat.onDifficultyChange,
+  };
+};
 
 describe('PracticeSetup', () => {
   it('shows a bounded question count field only in local test mode', async () => {
@@ -159,8 +246,8 @@ describe('PracticeSetup', () => {
     const user = userEvent.setup();
     const onModeChange = vi.fn();
     const onPdfSelectionChange = vi.fn();
-    const props = createProps({ onModeChange, onPdfSelectionChange, mode: 'pdf' });
-    const { rerender } = render(<PracticeSetup {...props} />);
+    const overrides = { onModeChange, onPdfSelectionChange, mode: 'pdf' as const };
+    const { rerender } = render(<PracticeSetup {...createProps(overrides)} />);
 
     expect(screen.getByText('Choose 1–5 ready PDFs to focus this session.')).toBeVisible();
     expect(screen.getByRole('button', { name: /Start/ })).toBeDisabled();
@@ -170,7 +257,7 @@ describe('PracticeSetup', () => {
     await user.click(screen.getByRole('checkbox', { name: /React notes.pdf/ }));
     expect(onPdfSelectionChange).toHaveBeenCalledWith(['pdf-one']);
 
-    rerender(<PracticeSetup {...props} selectedPdfIds={['pdf-one']} />);
+    rerender(<PracticeSetup {...createProps({ ...overrides, selectedPdfIds: ['pdf-one'] })} />);
     expect(screen.getByText('1 of 5 selected')).toBeVisible();
     await user.click(screen.getByRole('checkbox', { name: /System design.pdf/ }));
     expect(onPdfSelectionChange).toHaveBeenLastCalledWith(['pdf-one', 'pdf-two']);
@@ -228,11 +315,14 @@ describe('PracticeSetup', () => {
     const onManageDocuments = vi.fn();
     const { rerender } = render(
       <PracticeSetup
-        {...createProps({ mode: 'pdf', selectedPdfIds: ['pdf-one', 'pdf-two', '3', '4', '5'] })}
-        pdfSources={[
-          ...pdfSources,
-          { ...pdfSources[0]!, id: 'pdf-six', displayName: 'PDF six.pdf' },
-        ]}
+        {...createProps({
+          mode: 'pdf',
+          selectedPdfIds: ['pdf-one', 'pdf-two', '3', '4', '5'],
+          pdfSources: [
+            ...pdfSources,
+            { ...pdfSources[0]!, id: 'pdf-six', displayName: 'PDF six.pdf' },
+          ],
+        })}
       />
     );
     expect(screen.getByRole('checkbox', { name: /PDF six\.pdf/ })).toBeDisabled();
@@ -281,22 +371,24 @@ describe('PracticeSetup', () => {
   it('shows retryable weak-area loading and error states', async () => {
     const user = userEvent.setup();
     const onRetryWeakAreas = vi.fn();
-    const props = createProps({
-      mode: 'weak',
+    const overrides = {
+      mode: 'weak' as const,
       isWeakAreasLoading: true,
       weakAreas: [],
       onRetryWeakAreas,
-    });
-    const { rerender } = render(<PracticeSetup {...props} />);
+    };
+    const { rerender } = render(<PracticeSetup {...createProps(overrides)} />);
 
     expect(screen.getByRole('status')).toHaveTextContent(/loading weak areas/i);
     expect(screen.getByRole('button', { name: /Start/ })).toBeDisabled();
 
     rerender(
       <PracticeSetup
-        {...props}
-        isWeakAreasLoading={false}
-        weakAreasError="Weak areas could not be loaded."
+        {...createProps({
+          ...overrides,
+          isWeakAreasLoading: false,
+          weakAreasError: 'Weak areas could not be loaded.',
+        })}
       />
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Weak areas could not be loaded.');

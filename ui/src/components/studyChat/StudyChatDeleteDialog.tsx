@@ -6,6 +6,7 @@ import type { IStudyChatDeleteDialogProps } from './StudyChatDeleteDialog.types'
 export const StudyChatDeleteDialog = (props: IStudyChatDeleteDialogProps) => {
   const { conversation, isPending, errorMessage, theme = 'dark', onClose, onConfirm } = props;
   const isDarkTheme = theme === 'dark';
+  const idleLabel = errorMessage ? 'Retry delete' : 'Delete conversation';
 
   return (
     <Dialog.Root open={Boolean(conversation)} onOpenChange={(open) => !open && onClose()}>
@@ -57,13 +58,7 @@ export const StudyChatDeleteDialog = (props: IStudyChatDeleteDialogProps) => {
               </button>
               <button
                 type="button"
-                aria-label={
-                  isPending
-                    ? 'Deleting conversation'
-                    : errorMessage
-                      ? 'Retry delete'
-                      : 'Delete conversation'
-                }
+                aria-label={isPending ? 'Deleting conversation' : idleLabel}
                 disabled={isPending}
                 className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-rose-300 px-3.5 text-sm font-semibold text-zinc-950 hover:bg-rose-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300 disabled:cursor-wait disabled:opacity-60"
                 onClick={onConfirm}
@@ -73,7 +68,7 @@ export const StudyChatDeleteDialog = (props: IStudyChatDeleteDialogProps) => {
                 ) : (
                   <Trash2 aria-hidden="true" className="size-4" />
                 )}
-                {isPending ? 'Deleting' : errorMessage ? 'Retry delete' : 'Delete conversation'}
+                {isPending ? 'Deleting' : idleLabel}
               </button>
             </footer>
           </Dialog.Popup>

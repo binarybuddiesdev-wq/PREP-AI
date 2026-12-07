@@ -6,6 +6,11 @@ import type { ITheoryQuestionCardProps } from './TheoryQuestionCard.types';
 const formatElapsed = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
+const getSubmitLabel = (isSubmitting: boolean, isAnswerFrozen: boolean) => {
+  if (isSubmitting) return 'Submitting…';
+  return isAnswerFrozen ? 'Retry answer' : 'Submit Answer';
+};
+
 export const TheoryQuestionCard = (props: ITheoryQuestionCardProps) => {
   const {
     question,
@@ -29,6 +34,8 @@ export const TheoryQuestionCard = (props: ITheoryQuestionCardProps) => {
     ? Math.max(0, timeLimitSeconds - elapsedSeconds)
     : elapsedSeconds;
   const progress = totalQuestions > 0 ? (currentQuestion / totalQuestions) * 100 : 0;
+
+  const submitLabel = getSubmitLabel(isSubmitting, isAnswerFrozen);
 
   return (
     <section
@@ -140,7 +147,7 @@ export const TheoryQuestionCard = (props: ITheoryQuestionCardProps) => {
             className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-zinc-950 transition hover:bg-[var(--accent2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Send aria-hidden="true" className="size-4" />
-            {isSubmitting ? 'Submitting…' : isAnswerFrozen ? 'Retry answer' : 'Submit Answer'}
+            {submitLabel}
           </button>
         </div>
       )}
