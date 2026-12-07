@@ -83,13 +83,6 @@ export const SettingsPracticePreferencesPanel = (props: ISettingsPracticePrefere
       </div>
       <div className="divide-y divide-[var(--border)]">
         <PreferenceToggle
-          label="Show hints after skip"
-          description="Display a hint when you skip a question"
-          checked={values.showHintsOnSkip}
-          disabled={isSaving}
-          onChange={(showHintsOnSkip) => onChange({ ...values, showHintsOnSkip })}
-        />
-        <PreferenceToggle
           label="Auto-advance to next question"
           description="Move to next question 3 seconds after submitting"
           checked={values.autoAdvance}

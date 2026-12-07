@@ -1,6 +1,7 @@
 import {
   Code2,
   CreditCard,
+  Sparkles,
   History,
   LayoutDashboard,
   LibraryBig,
@@ -25,7 +26,13 @@ import {
 } from '@/components/layout';
 import { GlobalSearch } from '@/components/search';
 import { ROUTES, type AppShellRoute, type IGlobalSearchResult } from '@/core';
-import { useGlobalSearch, useSessionReader, useThemePreference } from '@/logic';
+import {
+  getPracticePolicy,
+  useGlobalSearch,
+  useSessionReader,
+  useThemePreference,
+  useUserReader,
+} from '@/logic';
 import { UserMenu } from '@/service/auth';
 import { StudyChatWidget } from './StudyChatWidget';
 import { NotificationCenter } from './NotificationCenter';
@@ -54,6 +61,9 @@ export const AuthenticatedLayoutPage = () => {
   const navigate = useNavigate();
   const { user } = useSessionReader();
   const { theme, toggleTheme } = useThemePreference();
+  const userQuery = useUserReader();
+  const role = userQuery.data?.role;
+  const isPremium = role ? getPracticePolicy(role).isPremium : false;
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const search = useGlobalSearch(searchQuery, isSearchOpen);
@@ -121,7 +131,7 @@ export const AuthenticatedLayoutPage = () => {
         }
         headerActions={
           <>
-            {activeRoute === ROUTES.dashboard && (
+            {activeRoute !== ROUTES.practice && (
               <button
                 type="button"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 text-xs font-semibold text-zinc-950 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
@@ -137,14 +147,27 @@ export const AuthenticatedLayoutPage = () => {
         sidebarAction={
           <button
             type="button"
-            aria-label="Plan & billing"
-            title="Plan & billing"
+            aria-label={isPremium ? 'Plan & billing' : 'Upgrade to Premium'}
+            title={isPremium ? 'Plan & billing' : 'Upgrade to Premium'}
             className={`app-shell-sidebar-action flex min-h-11 w-full items-center gap-3 rounded-lg border px-3 text-left text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-amber-400 ${theme === 'dark' ? 'border-amber-400/20 bg-amber-400/[0.06] text-amber-200 hover:bg-amber-400/10' : 'border-amber-500/25 bg-amber-50 text-amber-900 hover:bg-amber-100'}`}
             onClick={() => navigate(`${ROUTES.settings}?tab=plan`)}
           >
-            <CreditCard aria-hidden="true" className="size-4 shrink-0" />
+            {isPremium ? (
+              <CreditCard aria-hidden="true" className="size-4 shrink-0" />
+            ) : (
+              <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+            )}
             <span className="min-w-0 flex-1 truncate" data-sidebar-action-label>
-              Plan &amp; billing
+              {isPremium ? (
+                'Plan & billing'
+              ) : (
+                <>
+                  <strong className="block text-[0.82rem] font-semibold">Upgrade to Premium</strong>
+                  <span className="block text-[0.7rem] font-normal opacity-80">
+                    Unlimited sessions &amp; AI reviews
+                  </span>
+                </>
+              )}
             </span>
           </button>
         }
@@ -157,6 +180,7 @@ export const AuthenticatedLayoutPage = () => {
         theme={theme}
         themeIcon={theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         userEmail={user?.email ?? ''}
+        userRoleLabel={role}
         userMenu={<UserMenu />}
         userName={userName}
       >

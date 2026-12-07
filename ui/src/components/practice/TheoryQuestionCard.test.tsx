@@ -122,4 +122,23 @@ describe('TheoryQuestionCard', () => {
       '/library?pdfId=pdf-one&page=4'
     );
   });
+
+  it('counts down from the per-question limit and flags when time is up', () => {
+    const { rerender } = render(
+      <TheoryQuestionCard {...createProps({ elapsedSeconds: 18, timeLimitSeconds: 120 })} />
+    );
+    expect(screen.getByLabelText('Time remaining')).toHaveTextContent('01:42');
+    expect(screen.queryByText(/time's up/i)).not.toBeInTheDocument();
+
+    rerender(
+      <TheoryQuestionCard {...createProps({ elapsedSeconds: 125, timeLimitSeconds: 120 })} />
+    );
+    expect(screen.getByLabelText('Time remaining')).toHaveTextContent('00:00');
+    expect(screen.getByText(/time's up/i)).toBeVisible();
+  });
+
+  it('keeps counting up when no time limit is set', () => {
+    render(<TheoryQuestionCard {...createProps({ elapsedSeconds: 18, timeLimitSeconds: 0 })} />);
+    expect(screen.getByLabelText('Elapsed time')).toHaveTextContent('00:18');
+  });
 });

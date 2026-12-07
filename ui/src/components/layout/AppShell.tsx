@@ -24,6 +24,7 @@ export const AppShell = (props: IAppShellProps) => {
     theme,
     themeIcon,
     userEmail,
+    userRoleLabel,
     userMenu,
     userName,
   } = props;
@@ -265,13 +266,23 @@ export const AppShell = (props: IAppShellProps) => {
               {userName.slice(0, 1).toUpperCase()}
             </span>
             <span className={cn('min-w-0 flex-1', isCollapsed && 'min-[769px]:sr-only')}>
-              <span
-                className={cn(
-                  'block truncate text-sm font-medium',
-                  isDarkTheme ? 'text-zinc-200' : 'text-zinc-800'
-                )}
-              >
-                {userName}
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className={cn(
+                    'block truncate text-sm font-medium',
+                    isDarkTheme ? 'text-zinc-200' : 'text-zinc-800'
+                  )}
+                >
+                  {userName}
+                </span>
+                {userRoleLabel ? (
+                  <span
+                    data-user-role
+                    className="shrink-0 rounded-full bg-[var(--accent-bg)] px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wide text-[var(--accent-strong)]"
+                  >
+                    {userRoleLabel}
+                  </span>
+                ) : null}
               </span>
               <span
                 className={cn(

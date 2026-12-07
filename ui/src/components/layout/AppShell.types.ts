@@ -31,6 +31,7 @@ export interface IAppShellProps {
   theme: Theme;
   themeIcon: ReactNode;
   userEmail: string;
+  userRoleLabel?: string;
   userMenu: ReactNode;
   userName: string;
 }

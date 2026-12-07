@@ -12,6 +12,7 @@ export const TheoryQuestionCard = (props: ITheoryQuestionCardProps) => {
     currentQuestion,
     totalQuestions,
     elapsedSeconds,
+    timeLimitSeconds = 0,
     answerDraft,
     isSubmitting,
     isAnswerFrozen,
@@ -22,6 +23,11 @@ export const TheoryQuestionCard = (props: ITheoryQuestionCardProps) => {
     onSkip,
     onEnd,
   } = props;
+  const hasTimeLimit = timeLimitSeconds > 0;
+  const isTimeUp = hasTimeLimit && elapsedSeconds >= timeLimitSeconds;
+  const displayedSeconds = hasTimeLimit
+    ? Math.max(0, timeLimitSeconds - elapsedSeconds)
+    : elapsedSeconds;
   const progress = totalQuestions > 0 ? (currentQuestion / totalQuestions) * 100 : 0;
 
   return (
@@ -34,9 +40,14 @@ export const TheoryQuestionCard = (props: ITheoryQuestionCardProps) => {
           Q{currentQuestion} of {totalQuestions}
         </span>
         <div className="flex items-center gap-2">
-          <div className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 font-mono text-[0.78rem] tabular-nums text-[var(--dim)]">
+          <div
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 font-mono text-[0.78rem] tabular-nums ${isTimeUp ? 'bg-[var(--red-bg)] text-[var(--danger-strong)]' : 'bg-[var(--surface)] text-[var(--dim)]'}`}
+          >
             <Clock3 aria-hidden="true" className="size-[13px]" />
-            <span aria-label="Elapsed time">{formatElapsed(elapsedSeconds)}</span>
+            <span aria-label={hasTimeLimit ? 'Time remaining' : 'Elapsed time'}>
+              {formatElapsed(displayedSeconds)}
+            </span>
+            {isTimeUp ? <span className="font-sans font-medium">Time&apos;s up</span> : null}
           </div>
           <button
             type="button"

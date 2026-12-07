@@ -26,6 +26,8 @@ vi.mock('@/logic', () => ({
     user: { id: 'user-1', firstName: 'Asha', email: 'asha@example.com' },
   }),
   useThemePreference: () => ({ theme: 'dark', toggleTheme: vi.fn() }),
+  useUserReader: () => ({ data: { role: 'USER' } }),
+  getPracticePolicy: (role: string) => ({ isPremium: role !== 'USER' }),
 }));
 
 vi.mock('@/pages/StudyChatWidget', () => ({

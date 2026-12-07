@@ -485,4 +485,58 @@ describe('PracticePage', () => {
 
     expect(retryRestart).toHaveBeenCalledOnce();
   });
+
+  it('auto-advances three seconds after feedback is ready when the preference is on', () => {
+    vi.useFakeTimers();
+    try {
+      const continueAfterSubmit = vi.fn();
+      mocks.useSettingsReader.mockReturnValue({
+        data: { preferences: { autoAdvance: true } },
+        isPending: false,
+      });
+      mocks.useTheoryPracticeSession.mockReturnValue({
+        session: { id: 'session-one', mode: 'topic' },
+        phase: 'submitted',
+        activeQuestion: { id: 'question-one', question: 'What is a hook?' },
+        progress: { current: 1, total: 10 },
+        evaluation: null,
+        evaluationQuery: { isError: false, isFetching: false, refetch: vi.fn() },
+        canContinue: true,
+        continueAfterSubmit,
+        savedAnswers: [],
+      });
+
+      renderPracticePage();
+      vi.advanceTimersByTime(2999);
+      expect(continueAfterSubmit).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(continueAfterSubmit).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not auto-advance when the preference is off', () => {
+    vi.useFakeTimers();
+    try {
+      const continueAfterSubmit = vi.fn();
+      mocks.useTheoryPracticeSession.mockReturnValue({
+        session: { id: 'session-one', mode: 'topic' },
+        phase: 'submitted',
+        activeQuestion: { id: 'question-one', question: 'What is a hook?' },
+        progress: { current: 1, total: 10 },
+        evaluation: null,
+        evaluationQuery: { isError: false, isFetching: false, refetch: vi.fn() },
+        canContinue: true,
+        continueAfterSubmit,
+        savedAnswers: [],
+      });
+
+      renderPracticePage();
+      vi.advanceTimersByTime(10_000);
+      expect(continueAfterSubmit).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -13,6 +13,7 @@ export interface IPracticeSetupProps {
   topicId: string;
   difficulty: TheoryDifficulty;
   totalQuestions: number;
+  timeLimitSeconds?: number;
   isLocalTestMode: boolean;
   maxQuestionsPerSession: number;
   isPremium: boolean;

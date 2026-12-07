@@ -23,6 +23,8 @@ import {
   useUserReader,
 } from '@/logic';
 
+const AUTO_ADVANCE_DELAY_MS = 3000;
+
 export const PracticePage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -90,6 +92,19 @@ export const PracticePage = () => {
       return next.length === current.length ? current : next;
     });
   }, [pdfSourcesQuery.data, settingsQuery.data, settingsQuery.isPending]);
+
+  const timerPerQuestion = settingsQuery.data?.preferences?.timerPerQuestion;
+  const timeLimitSeconds =
+    typeof timerPerQuestion === 'number' && timerPerQuestion > 0
+      ? Math.round(timerPerQuestion * 60)
+      : 0;
+  const isAutoAdvanceEnabled = settingsQuery.data?.preferences?.autoAdvance === true;
+  const { phase: practicePhase, canContinue, continueAfterSubmit } = practice;
+  useEffect(() => {
+    if (!isAutoAdvanceEnabled || practicePhase !== 'submitted' || !canContinue) return;
+    const timeout = globalThis.setTimeout(continueAfterSubmit, AUTO_ADVANCE_DELAY_MS);
+    return () => globalThis.clearTimeout(timeout);
+  }, [canContinue, continueAfterSubmit, isAutoAdvanceEnabled, practicePhase]);
 
   if (!isLoaded || userQuery.isPending) {
     return <LoadingScreen label="Loading practice setup…" layout="embedded" />;
@@ -285,6 +300,7 @@ export const PracticePage = () => {
               currentQuestion={practice.progress.current}
               totalQuestions={practice.progress.total}
               elapsedSeconds={practice.elapsedSeconds}
+              timeLimitSeconds={timeLimitSeconds}
               answerDraft={practice.answerDraft}
               isSubmitting={practice.isSubmitting}
               isAnswerFrozen={practice.isAnswerFrozen}
@@ -360,6 +376,7 @@ export const PracticePage = () => {
         topicId={topicId}
         difficulty={difficulty}
         totalQuestions={totalQuestions}
+        timeLimitSeconds={timeLimitSeconds}
         isLocalTestMode={isLocalTestMode}
         maxQuestionsPerSession={maxQuestionsPerSession}
         isPremium={isPremium}

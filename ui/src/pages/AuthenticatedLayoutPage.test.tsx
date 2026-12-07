@@ -7,6 +7,7 @@ import { AuthenticatedLayoutPage } from './AuthenticatedLayoutPage';
 
 const state = vi.hoisted(() => ({
   toggleTheme: vi.fn(),
+  role: 'USER',
 }));
 
 vi.mock('@/logic', () => ({
@@ -17,6 +18,8 @@ vi.mock('@/logic', () => ({
     user: { id: 'clerk-1', firstName: 'Asha', email: 'asha@example.com', createdAt: null },
   }),
   useThemePreference: () => ({ theme: 'dark', toggleTheme: state.toggleTheme }),
+  useUserReader: () => ({ data: { role: state.role } }),
+  getPracticePolicy: (role: string) => ({ isPremium: role === 'PREMIUM' || role === 'ADMIN' }),
 }));
 
 vi.mock('@/service/auth', () => ({
@@ -61,7 +64,10 @@ const renderAuthenticatedRoutes = (initialPath = '/dashboard') =>
   );
 
 describe('AuthenticatedLayoutPage', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.role = 'USER';
+  });
 
   it('keeps the route title and active navigation in sync as the URL changes', async () => {
     const user = userEvent.setup();
@@ -108,10 +114,22 @@ describe('AuthenticatedLayoutPage', () => {
     expect(state.toggleTheme).toHaveBeenCalledOnce();
   });
 
-  it('opens Plan and billing from the sidebar shortcut', async () => {
+  it('offers the upgrade card and shows the role badge for a free user', async () => {
     const user = userEvent.setup();
     renderAuthenticatedRoutes();
 
+    expect(screen.getByText('USER')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Upgrade to Premium' }));
+
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/settings?tab=plan');
+  });
+
+  it('shows Plan and billing instead of the upgrade card for a premium user', async () => {
+    state.role = 'PREMIUM';
+    const user = userEvent.setup();
+    renderAuthenticatedRoutes();
+
+    expect(screen.queryByRole('button', { name: 'Upgrade to Premium' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Plan & billing' }));
 
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/settings?tab=plan');

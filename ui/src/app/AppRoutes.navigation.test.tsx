@@ -34,6 +34,8 @@ vi.mock('@/logic', async () => {
       user: { id: 'user-one', firstName: 'Asha', email: 'asha@example.com' },
     }),
     useThemePreference: () => ({ theme: 'dark', toggleTheme: vi.fn() }),
+    useUserReader: () => ({ data: { role: 'USER' } }),
+    getPracticePolicy: (role: string) => ({ isPremium: role !== 'USER' }),
   };
 });
 

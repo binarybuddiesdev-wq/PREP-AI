@@ -41,6 +41,7 @@ export const PracticeSetup = (props: IPracticeSetupProps) => {
     topicId,
     difficulty,
     totalQuestions,
+    timeLimitSeconds = 0,
     isLocalTestMode,
     maxQuestionsPerSession,
     isPremium,
@@ -466,6 +467,12 @@ export const PracticeSetup = (props: IPracticeSetupProps) => {
           <div className="text-center">
             <strong className="block text-lg font-bold text-[var(--text)]">{totalQuestions}</strong>
             <span className="text-xs text-[var(--faint)]">Questions</span>
+          </div>
+          <div className="text-center">
+            <strong className="block text-lg font-bold text-[var(--text)]">
+              {timeLimitSeconds > 0 ? `${Math.round(timeLimitSeconds / 60)} min` : 'Off'}
+            </strong>
+            <span className="text-xs text-[var(--faint)]">Timer</span>
           </div>
         </div>
         {isPremium ? (

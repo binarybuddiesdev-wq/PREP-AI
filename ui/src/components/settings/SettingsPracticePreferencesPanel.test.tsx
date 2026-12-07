@@ -89,8 +89,6 @@ describe('SettingsPracticePreferencesPanel', () => {
       <SettingsPracticePreferencesPanel values={values} isSaving={false} onChange={onChange} />
     );
 
-    await user.click(screen.getByRole('switch', { name: 'Show hints after skip' }));
-    expect(onChange).toHaveBeenLastCalledWith({ ...values, showHintsOnSkip: false });
     await user.click(screen.getByRole('switch', { name: 'Auto-advance to next question' }));
     expect(onChange).toHaveBeenLastCalledWith({ ...values, autoAdvance: true });
   });
