@@ -1542,3 +1542,33 @@ session`, then passed after the label correction. TheoryFeedback passes
   `useTheoryPracticeSession`, grouping the ~35 `PracticeSetup` props, a shared
   API fake to replace per-test `@/logic` mocks, and OpenAPI-generated types
   (needs an ADR).
+
+## 2026-12-07 - Closing the standards backlog
+
+- Removed all 83 nested ternaries in `ui/src/components/**` (early-return render
+  functions, lookup maps, `getScoreToneClass`/`getScoreMark` in `utils`) and
+  enabled `no-nested-ternary` for `components/` too, so the rule now covers all
+  of `ui/src`.
+- Split `PracticeSetup` into mode selector, topic, weak-area, PDF and start
+  panels and grouped its ~35 props into `localTest`, `quota`, `topics`,
+  `weakAreas`, `pdf` and `start`.
+- `useTheoryPracticeSession` keeps its refs, mutations and effects but its plain
+  state is now `theoryPracticeSessionReducer` (pure, unit tested).
+- Server: `coding.service.ts` 858 to 287 lines (new
+  `CodingExecutionRequestService`, `CodingReviewRequestService`,
+  `CodingStatsService`) and `theory.service.ts` 736 to 470 (new
+  `TheoryQuestionsService`, `TheoryInsightsService`). Behavior and routes are
+  unchanged; controllers, modules and specs were rewired.
+- Added `ui/src/test/fakeApi.ts` (real API client over a fake `fetch`) and moved
+  `SessionHistoryPage.test.tsx` onto it; documented in the `frontend-testing`
+  skill.
+- Verification: UI lint, format, type-check; server lint, build and 1264 tests
+  with coverage thresholds met. UI tests pass; the full parallel run times out
+  a few 5s tests on a loaded machine, and those files pass when rerun with fewer
+  workers.
+- Still open: moving the other nine `@/logic`-mocking page tests onto `fakeApi`
+  (the `AppRoutes` ones legitimately stub layout hooks), a further split of
+  `TheoryService` (answers and completion) and `coding-execution-request`, the
+  OpenAPI-generated UI types (needs an ADR and approval first), and the root
+  `routes/` vs `docs/routes/` layout (`coding-api-spec.md` and
+  `theory-api-spec.md` exist in both, so merging needs a content decision).
