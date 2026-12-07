@@ -8,7 +8,7 @@
 # hook under Git for Windows.
 .husky/* text eol=lf
 
-# Default for text files: let Git normalize line endings, but don't
-# force a specific EOL. Use the above explicit rules for files that
-# MUST be LF.
-* text=auto
+# Default for text files: Git normalizes them and checks them out with LF on
+# every platform. This matches `.editorconfig` and Prettier's `endOfLine: 'lf'`,
+# so Windows checkouts no longer show "LF will be replaced by CRLF" noise.
+* text=auto eol=lf
