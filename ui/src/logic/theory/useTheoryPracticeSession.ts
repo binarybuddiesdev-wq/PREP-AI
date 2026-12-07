@@ -1,11 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
 
-import type {
-  ITheoryAnswer,
-  IStartTheorySessionBody,
-  ISubmitTheoryAnswerBody,
-  ITheorySession,
-} from '@/core';
+import type { IStartTheorySessionBody, ISubmitTheoryAnswerBody, ITheorySession } from '@/core';
 import { createIdempotencyKey, getApiErrorMessage } from '@/utils';
 import { useTheoryAnswerCommand } from './useTheoryAnswerCommand';
 import { useTheoryCompleteSessionCommand } from './useTheoryCompleteSessionCommand';
@@ -13,6 +8,12 @@ import { useTheoryEvaluationReader } from './useTheoryEvaluationReader';
 import { useTheorySessionCommand } from './useTheorySessionCommand';
 import { useTheorySessionQuestionsReader } from './useTheoryPracticeReader';
 import { isPdfQuestionGenerationPending } from './pdfQuestionGeneration';
+import {
+  initialTheoryPracticeState,
+  theoryPracticeReducer,
+  type IPendingTheorySubmission,
+  type TheoryPracticeView,
+} from './theoryPracticeSessionReducer';
 
 export type TheoryPracticePhase =
   'setup' | 'loading' | 'error' | 'question' | 'submitted' | 'empty' | 'complete';
@@ -22,7 +23,7 @@ const resolvePracticePhase = (input: {
   isLoading: boolean;
   isError: boolean;
   hasQuestions: boolean;
-  view: 'question' | 'submitted' | 'complete';
+  view: TheoryPracticeView;
 }): TheoryPracticePhase => {
   if (!input.hasSession) return 'setup';
   if (input.isLoading) return 'loading';
@@ -35,30 +36,29 @@ export const useTheoryPracticeSession = () => {
   const startCommand = useTheorySessionCommand();
   const answerCommand = useTheoryAnswerCommand();
   const completionCommand = useTheoryCompleteSessionCommand();
-  const [session, setSession] = useState<ITheorySession | null>(null);
-  const [completedSession, setCompletedSession] = useState<ITheorySession | null>(null);
-  const [savedAnswers, setSavedAnswers] = useState<ITheoryAnswer[]>([]);
-  const [currentAnswer, setCurrentAnswer] = useState<ITheoryAnswer | null>(null);
-  const [pendingSubmission, setPendingSubmission] = useState<{
-    sessionId: string;
-    body: Readonly<ISubmitTheoryAnswerBody>;
-    idempotencyKey: string;
-  } | null>(null);
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [view, setView] = useState<'question' | 'submitted' | 'complete'>('question');
-  const [answerDraft, setAnswerDraft] = useState('');
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [startError, setStartError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [completionError, setCompletionError] = useState<string | null>(null);
-  const [isRestarting, setIsRestarting] = useState(false);
-  const [restartBody, setRestartBody] = useState<IStartTheorySessionBody | null>(null);
-  const [endRequested, setEndRequested] = useState(false);
-  const [completionAttempted, setCompletionAttempted] = useState(false);
+  const [state, dispatch] = useReducer(theoryPracticeReducer, initialTheoryPracticeState);
+  const {
+    session,
+    completedSession,
+    savedAnswers,
+    currentAnswer,
+    pendingSubmission,
+    questionIndex,
+    view,
+    answerDraft,
+    elapsedSeconds,
+    startError,
+    submitError,
+    completionError,
+    isRestarting,
+    restartBody,
+    endRequested,
+    completionAttempted,
+  } = state;
   const startLock = useRef(false);
   const submitLock = useRef(false);
   const completionLock = useRef(false);
-  const pendingSubmissionRef = useRef<typeof pendingSubmission>(null);
+  const pendingSubmissionRef = useRef<IPendingTheorySubmission | null>(null);
   const sessionId = session?.id ?? '';
   const isPdfStudy = session?.mode === 'pdf';
   const questionsQuery = useTheorySessionQuestionsReader(
@@ -85,53 +85,33 @@ export const useTheoryPracticeSession = () => {
   useEffect(() => {
     if (phase !== 'question' || !activeQuestion) return;
     const startedAt = Date.now();
-    setElapsedSeconds(0);
+    dispatch({ type: 'elapsedChanged', seconds: 0 });
     const interval = globalThis.setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+      dispatch({ type: 'elapsedChanged', seconds: Math.floor((Date.now() - startedAt) / 1000) });
     }, 1000);
     return () => globalThis.clearInterval(interval);
   }, [activeQuestion?.id, phase]);
 
   useEffect(() => {
     if (!evaluation) return;
-    setSavedAnswers((previous) => {
-      const index = previous.findIndex((saved) => saved.id === evaluation.id);
-      if (index < 0) return [...previous, evaluation];
-      if (previous[index] === evaluation) return previous;
-      return previous.map((saved, answerIndex) => (answerIndex === index ? evaluation : saved));
-    });
+    dispatch({ type: 'evaluationSynced', evaluation });
   }, [evaluation]);
-
-  const clearSessionProgress = useCallback(() => {
-    setCompletedSession(null);
-    setSavedAnswers([]);
-    setCurrentAnswer(null);
-    setPendingSubmission(null);
-    pendingSubmissionRef.current = null;
-    setQuestionIndex(0);
-    setView('question');
-    setAnswerDraft('');
-    setElapsedSeconds(0);
-    setSubmitError(null);
-    setCompletionError(null);
-    setEndRequested(false);
-    setCompletionAttempted(false);
-  }, []);
 
   const completeSession = useCallback(async (): Promise<ITheorySession | null> => {
     if (!sessionId || completionLock.current || completionCommand.isPending || evaluationPending) {
       return null;
     }
     completionLock.current = true;
-    setCompletionAttempted(true);
-    setCompletionError(null);
+    dispatch({ type: 'completionAttempted' });
     try {
       const completed = await completionCommand.mutateAsync(sessionId);
-      setCompletedSession(completed);
-      setView('complete');
+      dispatch({ type: 'completionSucceeded', session: completed });
       return completed;
     } catch (error) {
-      setCompletionError(getApiErrorMessage(error, 'complete the session'));
+      dispatch({
+        type: 'completionFailed',
+        message: getApiErrorMessage(error, 'complete the session'),
+      });
       return null;
     } finally {
       completionLock.current = false;
@@ -162,37 +142,32 @@ export const useTheoryPracticeSession = () => {
     async (body: IStartTheorySessionBody): Promise<ITheorySession | null> => {
       if (session || startLock.current || startCommand.isPending) return null;
       startLock.current = true;
-      setStartError(null);
+      dispatch({ type: 'startAttempted' });
       try {
         const startedSession = await startCommand.mutateAsync({
           body,
           idempotencyKey: createIdempotencyKey(),
         });
-        setSession(startedSession);
-        clearSessionProgress();
+        dispatch({ type: 'sessionStarted', session: startedSession });
+        pendingSubmissionRef.current = null;
         return startedSession;
       } catch (error) {
-        setStartError(getApiErrorMessage(error, 'start this practice session'));
+        dispatch({
+          type: 'startFailed',
+          message: getApiErrorMessage(error, 'start this practice session'),
+        });
         return null;
       } finally {
         startLock.current = false;
       }
     },
-    [clearSessionProgress, session, startCommand]
+    [session, startCommand]
   );
 
   const advance = useCallback(() => {
-    setSubmitError(null);
-    setAnswerDraft('');
-    setElapsedSeconds(0);
-    if (questionIndex + 1 >= questions.length) {
-      setEndRequested(true);
-      setCompletionAttempted(false);
-      void completeSession();
-      return;
-    }
-    setQuestionIndex((index) => index + 1);
-    setView('question');
+    const isLastQuestion = questionIndex + 1 >= questions.length;
+    dispatch({ type: 'advanced', isLastQuestion });
+    if (isLastQuestion) void completeSession();
   }, [completeSession, questionIndex, questions.length]);
 
   const submit = useCallback(async (): Promise<boolean> => {
@@ -208,7 +183,7 @@ export const useTheoryPracticeSession = () => {
     }
 
     submitLock.current = true;
-    setSubmitError(null);
+    dispatch({ type: 'submitAttempted' });
     let request = pendingSubmissionRef.current;
     if (!request) {
       const body = Object.freeze<ISubmitTheoryAnswerBody>({
@@ -223,21 +198,15 @@ export const useTheoryPracticeSession = () => {
         idempotencyKey: createIdempotencyKey(),
       });
       pendingSubmissionRef.current = request;
-      setPendingSubmission(request);
+      dispatch({ type: 'submissionPrepared', submission: request });
     }
     try {
       const savedAnswer = await answerCommand.mutateAsync(request);
-      setCurrentAnswer(savedAnswer);
-      setSavedAnswers((previous) => [
-        ...previous.filter((item) => item.id !== savedAnswer.id),
-        savedAnswer,
-      ]);
       pendingSubmissionRef.current = null;
-      setPendingSubmission(null);
-      setView('submitted');
+      dispatch({ type: 'answerSaved', answer: savedAnswer });
       return true;
     } catch (error) {
-      setSubmitError(getApiErrorMessage(error, 'save your answer'));
+      dispatch({ type: 'submitFailed', message: getApiErrorMessage(error, 'save your answer') });
       return false;
     } finally {
       submitLock.current = false;
@@ -247,30 +216,29 @@ export const useTheoryPracticeSession = () => {
   const skip = useCallback(() => {
     if (phase !== 'question') return;
     pendingSubmissionRef.current = null;
-    setPendingSubmission(null);
-    setSubmitError(null);
+    dispatch({ type: 'questionSkipped' });
     advance();
   }, [advance, phase]);
 
   const end = useCallback(async () => {
     if (!session || phase === 'setup' || phase === 'complete') return;
-    setRestartBody(null);
     if (pendingSubmissionRef.current) {
-      setSubmitError('Retry this answer or skip it before ending the session.');
+      dispatch({
+        type: 'endBlocked',
+        message: 'Retry this answer or skip it before ending the session.',
+      });
       return;
     }
-    setEndRequested(true);
+    dispatch({ type: 'endRequested' });
     if (!evaluationPending && !evaluationQuery.isError) {
-      setCompletionAttempted(false);
+      dispatch({ type: 'completionRetryRequested' });
       await completeSession();
     }
   }, [completeSession, evaluationPending, evaluationQuery.isError, phase, session]);
 
   const continueAfterSubmit = useCallback(() => {
     if (phase === 'submitted' && !evaluationPending && !evaluationQuery.isError) {
-      setRestartBody(null);
-      setCompletionError(null);
-      setCurrentAnswer(null);
+      dispatch({ type: 'continued' });
       advance();
     }
   }, [advance, evaluationPending, evaluationQuery.isError, phase]);
@@ -292,18 +260,17 @@ export const useTheoryPracticeSession = () => {
 
       startLock.current = true;
       completionLock.current = true;
-      setIsRestarting(true);
-      setRestartBody(body);
-      setCompletionError(null);
-      setStartError(null);
+      dispatch({ type: 'restartStarted', body });
 
       try {
         await completionCommand.mutateAsync(sessionId);
       } catch (error) {
-        setCompletionError(getApiErrorMessage(error, 'complete the current session'));
+        dispatch({
+          type: 'restartCompletionFailed',
+          message: getApiErrorMessage(error, 'complete the current session'),
+        });
         startLock.current = false;
         completionLock.current = false;
-        setIsRestarting(false);
         return null;
       }
 
@@ -315,26 +282,25 @@ export const useTheoryPracticeSession = () => {
           body,
           idempotencyKey: createIdempotencyKey(),
         });
-        setSession(startedSession);
-        clearSessionProgress();
+        dispatch({ type: 'restartSucceeded', session: startedSession });
+        pendingSubmissionRef.current = null;
         answerCommand.reset();
-        setRestartBody(null);
         return startedSession;
       } catch (error) {
-        setSession(null);
-        clearSessionProgress();
+        dispatch({
+          type: 'restartFailed',
+          message: getApiErrorMessage(error, 'restart this session'),
+        });
+        pendingSubmissionRef.current = null;
         answerCommand.reset();
-        setStartError(getApiErrorMessage(error, 'restart this session'));
-        setRestartBody(null);
         return null;
       } finally {
         startLock.current = false;
-        setIsRestarting(false);
+        dispatch({ type: 'restartFinished' });
       }
     },
     [
       answerCommand,
-      clearSessionProgress,
       completionCommand,
       evaluationPending,
       evaluationQuery.isError,
@@ -349,18 +315,15 @@ export const useTheoryPracticeSession = () => {
   }, [restart, restartBody]);
 
   const reset = useCallback(() => {
-    setSession(null);
-    clearSessionProgress();
-    setStartError(null);
-    setRestartBody(null);
+    dispatch({ type: 'sessionReset' });
+    pendingSubmissionRef.current = null;
     answerCommand.reset();
     completionCommand.reset();
-  }, [answerCommand, clearSessionProgress, completionCommand]);
+  }, [answerCommand, completionCommand]);
 
   const setDraft = useCallback((value: string) => {
     if (pendingSubmissionRef.current) return;
-    setAnswerDraft(value);
-    setSubmitError(null);
+    dispatch({ type: 'draftChanged', value });
   }, []);
 
   return {
@@ -400,7 +363,7 @@ export const useTheoryPracticeSession = () => {
     start,
     submit,
     retryCompletion: () => {
-      setCompletionAttempted(false);
+      dispatch({ type: 'completionRetryRequested' });
       void completeSession();
     },
     skip,
