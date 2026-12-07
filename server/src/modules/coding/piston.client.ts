@@ -117,12 +117,9 @@ export class PistonClient {
 
       const testCasesPassed = testCases.filter((testCase) => testCase.passed).length;
       const testCasesTotal = parsedExamples.data.length;
+      const allPassedStatus = testCasesPassed === testCasesTotal ? 'accepted' : 'wrong_answer';
       const result: ICodingExecutionResult = {
-        status: hasExecutionError
-          ? 'error'
-          : testCasesPassed === testCasesTotal
-            ? 'accepted'
-            : 'wrong_answer',
+        status: hasExecutionError ? 'error' : allPassedStatus,
         testCasesPassed,
         testCasesTotal,
         testCases,

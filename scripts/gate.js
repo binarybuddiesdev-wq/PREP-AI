@@ -56,12 +56,12 @@ const detectStacks = () => {
   return [...stacks];
 };
 
-const stacks =
-  stackOption === 'all'
-    ? ['server', 'ui']
-    : stackOption === 'auto'
-      ? detectStacks()
-      : [stackOption];
+const resolveStacks = () => {
+  if (stackOption === 'all') return ['server', 'ui'];
+  if (stackOption === 'auto') return detectStacks();
+  return [stackOption];
+};
+const stacks = resolveStacks();
 
 const step = (name, cwd, command) => ({ name, cwd, command });
 const plan = [

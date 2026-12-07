@@ -2,8 +2,13 @@ import { createScorer } from '@mastra/core/evals';
 import { z } from 'zod';
 
 export function scoreTheoryScoreBand(range: [number, number], score: number): number {
-  const distance = score < range[0] ? range[0] - score : score > range[1] ? score - range[1] : 0;
-  return distance === 0 ? 1 : distance === 1 ? 0.5 : 0;
+  const [min, max] = range;
+  let distance = 0;
+  if (score < min) distance = min - score;
+  else if (score > max) distance = score - max;
+
+  if (distance === 0) return 1;
+  return distance === 1 ? 0.5 : 0;
 }
 
 export function scoreTheoryFeedbackCoverage(concepts: string[], feedback: string): number {

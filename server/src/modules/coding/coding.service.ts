@@ -168,16 +168,13 @@ export class CodingService {
         throw new NotFoundException('One or more coding problems were not found');
       }
       if (problemIds.length === 0) throw new NotFoundException('No coding problems are available');
+      const sessionProblemIds = this.resolveSessionProblemIds(dto.problemIds, problemIds);
       const created = await this.postgres.withTenantContext(userId, (transaction) =>
         transaction.codingSession.create({
           data: {
             id: sessionId,
             userId,
-            problemIds: dto.problemIds?.length
-              ? problemIds
-              : this.questionAssignment
-                ? []
-                : problemIds.slice(0, AUTO_SESSION_PROBLEM_COUNT),
+            problemIds: sessionProblemIds,
           },
         })
       );
@@ -215,6 +212,12 @@ export class CodingService {
       AUTO_SESSION_PROBLEM_COUNT
     );
     return { ...session, problemIds };
+  }
+
+  private resolveSessionProblemIds(requested: string[] | undefined, available: string[]): string[] {
+    if (requested?.length) return available;
+    if (this.questionAssignment) return [];
+    return available.slice(0, AUTO_SESSION_PROBLEM_COUNT);
   }
 
   private listAssignableProblems(pg: PostgresPrismaClient) {

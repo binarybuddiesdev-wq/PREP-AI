@@ -47,11 +47,9 @@ export class TraceInterceptor implements NestInterceptor {
         next.handle().subscribe({
           next: (value) => subscriber.next(value),
           error: (error: unknown) => {
-            const statusCode = Number.isInteger(response.statusCode)
-              ? (response.statusCode as number)
-              : error instanceof HttpException
-                ? error.getStatus()
-                : 500;
+            let statusCode = 500;
+            if (Number.isInteger(response.statusCode)) statusCode = response.statusCode as number;
+            else if (error instanceof HttpException) statusCode = error.getStatus();
             span.setAttribute('http.response.status_code', statusCode);
             if (statusCode >= 500) span.setStatus({ code: SpanStatusCode.ERROR });
             subscriber.error(error);

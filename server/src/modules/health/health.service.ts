@@ -37,11 +37,9 @@ export class HealthService {
     const anyDown = Object.values(checks).some((check) => check.status === 'down');
     const anySkipped = Object.values(checks).some((check) => check.status === 'skipped');
 
-    const status: IReadinessReport['status'] = anyDown
-      ? 'not-ready'
-      : anySkipped
-        ? 'degraded'
-        : 'ready';
+    let status: IReadinessReport['status'] = 'ready';
+    if (anyDown) status = 'not-ready';
+    else if (anySkipped) status = 'degraded';
 
     const report: IReadinessReport = {
       status,

@@ -40,11 +40,13 @@ export class StudyChatModelService {
         }) as StudyChatPromptMessage
     );
     const latestMessage = providerMessages.at(-1);
-    const latestContent = latestMessage
-      ? typeof latestMessage.content === 'string'
-        ? latestMessage.content
-        : JSON.stringify(latestMessage.content ?? '')
-      : '';
+    let latestContent = '';
+    if (latestMessage) {
+      latestContent =
+        typeof latestMessage.content === 'string'
+          ? latestMessage.content
+          : JSON.stringify(latestMessage.content ?? '');
+    }
     const guardTokenAllowance = estimatePromptInjectionGuardTokens(latestContent);
     const estimatedTokens =
       providerMessages.reduce((total, message) => {

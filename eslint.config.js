@@ -122,7 +122,15 @@ export default tseslint.config(
       // General code quality
       'no-console': ['warn', { allow: ['warn', 'error', 'info'] }],
       'prefer-const': 'error',
+      // Chained ternaries hide branches; use a lookup map or if/else instead.
+      'no-nested-ternary': 'error',
       eqeqeq: ['error', 'always', { null: 'ignore' }],
     },
+  },
+
+  // Table-style test data reads fine with ternaries; the rule targets production code.
+  {
+    files: ['**/*.spec.ts', '**/*.test.ts', '**/*.test.tsx'],
+    rules: { 'no-nested-ternary': 'off' },
   }
 );
