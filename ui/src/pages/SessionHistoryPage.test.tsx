@@ -1,7 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { HTTPError } from 'ky';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -12,23 +11,18 @@ import type {
   ITheorySession,
   ITheorySessionHistory,
 } from '@/core';
+import { fakeApi } from '@/test/fakeApi';
+import { renderWithProviders } from '@/test/renderWithProviders';
 import { SessionHistoryPage } from './SessionHistoryPage';
 
-const mocks = vi.hoisted(() => ({
-  useTheorySessionHistoryReader: vi.fn(),
-  useTheorySessionDetailReader: vi.fn(),
-  useCodingSessionHistoryReader: vi.fn(),
-  useCodingSessionDetailReader: vi.fn(),
-  useCodingProblemsReader: vi.fn(),
-}));
-
-vi.mock('@/logic', () => ({
-  useTheorySessionHistoryReader: mocks.useTheorySessionHistoryReader,
-  useTheorySessionDetailReader: mocks.useTheorySessionDetailReader,
-  useCodingSessionHistoryReader: mocks.useCodingSessionHistoryReader,
-  useCodingSessionDetailReader: mocks.useCodingSessionDetailReader,
-  useCodingProblemsReader: mocks.useCodingProblemsReader,
-}));
+// The page, its Reader hooks, TanStack Query and service/api all run for real; only the
+// network is faked. See src/test/fakeApi.ts.
+vi.mock('@/logic/api/useApiClient', async () =>
+  (await import('@/test/fakeApi')).fakeApiClientModule()
+);
+vi.mock('@/logic/auth/useSessionReader', async () =>
+  (await import('@/test/fakeApi')).fakeSessionReaderModule()
+);
 
 const history: ITheorySessionHistory = {
   sessions: [],
@@ -101,58 +95,36 @@ const codingProblem: ICodingProblemSummary = {
 };
 
 const renderPage = () =>
-  render(
-    <MemoryRouter initialEntries={['/history']}>
-      <Routes>
-        <Route path="/history" element={<SessionHistoryPage />} />
-        <Route path="/practice" element={<h1>Practice setup</h1>} />
-        <Route path="/coding" element={<h1>Coding practice</h1>} />
-      </Routes>
-    </MemoryRouter>
+  renderWithProviders(
+    <Routes>
+      <Route path="/history" element={<SessionHistoryPage />} />
+      <Route path="/practice" element={<h1>Practice setup</h1>} />
+      <Route path="/coding" element={<h1>Coding practice</h1>} />
+    </Routes>,
+    ['/history']
   );
+
+const stubPracticeHistory = (overrides: Partial<ITheorySessionHistory> = {}) =>
+  fakeApi.get('theory/sessions', ({ query }) => ({
+    ...history,
+    page: Number(query.page),
+    ...overrides,
+  }));
+const stubCodingHistory = (overrides: Partial<ICodingSessionHistory> = {}) =>
+  fakeApi.get('coding/sessions', ({ query }) => ({
+    ...codingHistory,
+    page: Number(query.page),
+    ...overrides,
+  }));
+const pagesRequested = (path: string) =>
+  fakeApi.callsTo('GET', path).map((call) => Number(call.query.page));
 
 describe('SessionHistoryPage', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.useTheorySessionHistoryReader.mockReturnValue({
-      data: history,
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useTheorySessionDetailReader.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useCodingSessionHistoryReader.mockReturnValue({
-      data: codingHistory,
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useCodingSessionDetailReader.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useCodingProblemsReader.mockReturnValue({
-      data: [codingProblem],
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-    });
+    fakeApi.reset();
+    stubPracticeHistory();
+    stubCodingHistory();
+    fakeApi.get('coding/problems', [codingProblem]);
   });
 
   it('reads the first page and opens practice from the empty state', async () => {
@@ -169,52 +141,39 @@ describe('SessionHistoryPage', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Practice' })).toHaveClass('bg-[var(--accent-bg)]');
     expect(screen.getByRole('tab', { name: 'Coding' })).toHaveClass('text-[var(--dim)]');
-    expect(screen.getByRole('heading', { name: 'No sessions yet' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No sessions yet' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Start Practicing' }));
 
     expect(await screen.findByRole('heading', { name: 'Practice setup' })).toBeVisible();
-    expect(mocks.useTheorySessionHistoryReader).toHaveBeenCalledWith({ page: 1, limit: 20 });
+    expect(fakeApi.callsTo('GET', 'theory/sessions')[0]?.query).toEqual({ page: '1', limit: '20' });
   });
 
   it('loads the next server page when the learner advances pagination', async () => {
     const user = userEvent.setup();
-    mocks.useTheorySessionHistoryReader.mockReturnValue({
-      data: { ...history, sessions: [session], total: 25 },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
+    stubPracticeHistory({ sessions: [session], total: 25 });
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await user.click(await screen.findByRole('button', { name: 'Next page' }));
 
-    expect(mocks.useTheorySessionHistoryReader).toHaveBeenLastCalledWith({ page: 2, limit: 20 });
+    await waitFor(() => expect(pagesRequested('theory/sessions')).toContain(2));
+    expect(fakeApi.callsTo('GET', 'theory/sessions').at(-1)?.query.limit).toBe('20');
   });
 
   it('loads and collapses one session detail at a time', async () => {
     const user = userEvent.setup();
-    mocks.useTheorySessionHistoryReader.mockReturnValue({
-      data: { ...history, sessions: [session], total: 1 },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
+    stubPracticeHistory({ sessions: [session], total: 1 });
+    fakeApi.get('theory/session/:id', { ...session, answers: [] });
     renderPage();
 
-    const showDetails = screen.getByRole('button', { name: /show details/i });
-    await user.click(showDetails);
-    expect(mocks.useTheorySessionDetailReader).toHaveBeenLastCalledWith(session.id);
+    await user.click(await screen.findByRole('button', { name: /show details/i }));
     expect(screen.getByRole('button', { name: /hide details/i })).toHaveAttribute(
       'aria-expanded',
       'true'
     );
+    await waitFor(() => expect(fakeApi.callsTo('GET', 'theory/session/:id')).toHaveLength(1));
+    expect(fakeApi.callsTo('GET', 'theory/session/:id')[0]?.params.id).toBe(session.id);
 
     await user.click(screen.getByRole('button', { name: /hide details/i }));
-    expect(mocks.useTheorySessionDetailReader).toHaveBeenLastCalledWith('');
     expect(screen.getByRole('button', { name: /show details/i })).toHaveAttribute(
       'aria-expanded',
       'false'
@@ -223,69 +182,41 @@ describe('SessionHistoryPage', () => {
 
   it('shows the history error and retries the history query', async () => {
     const user = userEvent.setup();
-    const refetch = vi.fn();
-    mocks.useTheorySessionHistoryReader.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isFetching: false,
-      isError: true,
-      error: new Error('History API unavailable.'),
-      refetch,
-    });
+    fakeApi.get('theory/sessions', () => fakeApi.fail(503, 'History API unavailable.'));
     renderPage();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('History API unavailable.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't load your practice session history because the service is temporarily unavailable."
+    );
+    stubPracticeHistory({ sessions: [session], total: 1 });
     await user.click(screen.getByRole('button', { name: 'Retry history' }));
 
-    expect(refetch).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('button', { name: /show details/i })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('shows actionable guidance when the history API returns an internal error', () => {
-    const error = new HTTPError(
-      new Response(null, { status: 500 }),
-      new Request('http://api.test/api/v1/theory/sessions'),
-      {} as never
-    );
-    error.message = 'Internal server error';
-    mocks.useTheorySessionHistoryReader.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isFetching: false,
-      isError: true,
-      error,
-      refetch: vi.fn(),
-    });
+  it('shows actionable guidance when the history API returns an internal error', async () => {
+    fakeApi.get('theory/sessions', () => fakeApi.fail(500, 'Internal server error'));
     renderPage();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
       "Couldn't load your practice session history because the server encountered a problem (HTTP 500). Please try again. If it continues, contact support."
     );
-    expect(screen.getByRole('alert')).not.toHaveTextContent('Internal server error');
+    expect(alert).not.toHaveTextContent('Internal server error');
   });
 
   it('loads real coding sessions only after selecting the Coding tab', async () => {
     const user = userEvent.setup();
-    mocks.useCodingSessionHistoryReader.mockReturnValue({
-      data: { ...codingHistory, sessions: [codingSession], total: 1 },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
+    stubCodingHistory({ sessions: [codingSession], total: 1 });
     renderPage();
 
-    expect(mocks.useCodingSessionHistoryReader).toHaveBeenLastCalledWith(
-      { page: 1, limit: 20 },
-      false
-    );
+    await screen.findByRole('heading', { name: 'No sessions yet' });
+    expect(fakeApi.callsTo('GET', 'coding/sessions')).toHaveLength(0);
     await user.click(screen.getByRole('tab', { name: 'Coding' }));
 
-    expect(mocks.useCodingSessionHistoryReader).toHaveBeenLastCalledWith(
-      { page: 1, limit: 20 },
-      true
-    );
-    expect(screen.getByRole('table', { name: 'Coding session history' })).toBeVisible();
+    expect(await screen.findByRole('table', { name: 'Coding session history' })).toBeVisible();
+    expect(fakeApi.callsTo('GET', 'coding/sessions')[0]?.query).toEqual({ page: '1', limit: '20' });
     expect(screen.getByText('2')).toBeVisible();
     expect(screen.getByText('1')).toBeVisible();
   });
@@ -308,22 +239,17 @@ describe('SessionHistoryPage', () => {
 
   it('shows a retryable coding history error after selecting the Coding tab', async () => {
     const user = userEvent.setup();
-    const refetch = vi.fn();
-    mocks.useCodingSessionHistoryReader.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isFetching: false,
-      isError: true,
-      error: new Error('Coding history API unavailable.'),
-      refetch,
-    });
+    fakeApi.get('coding/sessions', () => fakeApi.fail(503, 'Coding history API unavailable.'));
     renderPage();
     await user.click(screen.getByRole('tab', { name: 'Coding' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Coding history API unavailable.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't load your coding session history because the service is temporarily unavailable."
+    );
+    stubCodingHistory({ sessions: [codingSession], total: 1 });
     await user.click(screen.getByRole('button', { name: 'Retry coding history' }));
 
-    expect(refetch).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('table', { name: 'Coding session history' })).toBeVisible();
   });
 
   it('navigates into coding practice from the coding history empty state', async () => {
@@ -331,7 +257,7 @@ describe('SessionHistoryPage', () => {
     renderPage();
 
     await user.click(screen.getByRole('tab', { name: 'Coding' }));
-    expect(screen.getByRole('heading', { name: 'No coding sessions yet' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No coding sessions yet' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Start coding practice' }));
 
     expect(await screen.findByRole('heading', { name: 'Coding practice' })).toBeVisible();
@@ -339,100 +265,50 @@ describe('SessionHistoryPage', () => {
 
   it('loads real coding submissions and resolves their problem title when a row expands', async () => {
     const user = userEvent.setup();
-    mocks.useCodingSessionHistoryReader.mockReturnValue({
-      data: { ...codingHistory, sessions: [codingSession], total: 1 },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useCodingSessionDetailReader.mockReturnValue({
-      data: codingSessionDetail,
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
+    stubCodingHistory({ sessions: [codingSession], total: 1 });
+    fakeApi.get('coding/session/:id', codingSessionDetail);
     renderPage();
     await user.click(screen.getByRole('tab', { name: 'Coding' }));
-    await user.click(screen.getByRole('button', { name: /show submissions/i }));
+    await user.click(await screen.findByRole('button', { name: /show submissions/i }));
 
-    expect(mocks.useCodingSessionDetailReader).toHaveBeenLastCalledWith(codingSession.id);
-    expect(screen.getByRole('heading', { name: 'Two Sum' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Two Sum' })).toBeVisible();
     expect(screen.getByText('return 42;')).toBeVisible();
+    expect(fakeApi.callsTo('GET', 'coding/session/:id')[0]?.params.id).toBe(codingSession.id);
   });
 
   it('explains catalogue failures and lets the learner retry problem-title loading', async () => {
     const user = userEvent.setup();
-    const retryProblemTitles = vi.fn();
-    mocks.useCodingSessionHistoryReader.mockReturnValue({
-      data: { ...codingHistory, sessions: [codingSession], total: 1 },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useCodingSessionDetailReader.mockReturnValue({
-      data: codingSessionDetail,
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useCodingProblemsReader.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isFetching: false,
-      isError: true,
-      error: new Error('Coding catalogue unavailable.'),
-      refetch: retryProblemTitles,
-    });
+    stubCodingHistory({ sessions: [codingSession], total: 1 });
+    fakeApi.get('coding/session/:id', codingSessionDetail);
+    fakeApi.get('coding/problems', () => fakeApi.fail(503, 'Coding catalogue unavailable.'));
     renderPage();
 
     await user.click(screen.getByRole('tab', { name: 'Coding' }));
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(await screen.findByRole('status')).toHaveTextContent(
       'Problem titles could not be loaded. Showing problem IDs instead.'
     );
     await user.click(screen.getByRole('button', { name: /show submissions/i }));
-    expect(screen.getByRole('heading', { name: 'Problem ID: problem-one' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Problem ID: problem-one' })).toBeVisible();
+
+    fakeApi.get('coding/problems', [codingProblem]);
     await user.click(screen.getByRole('button', { name: 'Retry problem titles' }));
 
-    expect(retryProblemTitles).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('heading', { name: 'Two Sum' })).toBeVisible();
   });
 
   it('keeps independent pagination positions when switching history tabs', async () => {
     const user = userEvent.setup();
-    mocks.useTheorySessionHistoryReader.mockReturnValue({
-      data: { ...history, sessions: [session], total: 25 },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    mocks.useCodingSessionHistoryReader.mockReturnValue({
-      data: { ...codingHistory, sessions: [codingSession], total: 45 },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
+    stubPracticeHistory({ sessions: [session], total: 25 });
+    stubCodingHistory({ sessions: [codingSession], total: 45 });
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await user.click(await screen.findByRole('button', { name: 'Next page' }));
     await user.click(screen.getByRole('tab', { name: 'Coding' }));
-    await user.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(mocks.useCodingSessionHistoryReader).toHaveBeenLastCalledWith(
-      { page: 2, limit: 20 },
-      true
-    );
+    await user.click(await screen.findByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(pagesRequested('coding/sessions')).toContain(2));
 
     await user.click(screen.getByRole('tab', { name: 'Practice' }));
-    expect(mocks.useTheorySessionHistoryReader).toHaveBeenLastCalledWith({ page: 2, limit: 20 });
+    expect(await screen.findByRole('button', { name: /show details/i })).toBeVisible();
+    expect(pagesRequested('theory/sessions').at(-1)).toBe(2);
   });
 });

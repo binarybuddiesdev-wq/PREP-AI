@@ -76,6 +76,40 @@ describe('SettingsForm', () => {
 
 `vi.mock` calls are hoisted to the top of the file, so they must sit at the **top level**, never inside `describe` or `beforeEach`, and a factory can reference only variables created with `vi.hoisted`. Spreading `importOriginal` keeps the real `createApiClient` and `getHttpStatus` while replacing one endpoint function.
 
+## Preferred for page tests: the shared fake API
+
+A page test that mocks `@/logic` (or a whole `service/api` function) never runs the Reader, the query key, the envelope handling or the error mapping, so those can break while the test stays green. `src/test/fakeApi.ts` fakes only the network: a real `createApiClient` over a routable fake `fetch`.
+
+```tsx
+import { fakeApi } from '@/test/fakeApi';
+import { renderWithProviders } from '@/test/renderWithProviders';
+
+vi.mock('@/logic/api/useApiClient', async () =>
+  (await import('@/test/fakeApi')).fakeApiClientModule()
+);
+vi.mock('@/logic/auth/useSessionReader', async () =>
+  (await import('@/test/fakeApi')).fakeSessionReaderModule()
+);
+
+beforeEach(() => fakeApi.reset());
+
+it('retries after a failed load', async () => {
+  fakeApi.get('theory/sessions', () => fakeApi.fail(503, 'down'));
+  renderWithProviders(<SessionHistoryPage />);
+  expect(await screen.findByRole('alert')).toBeVisible();
+
+  fakeApi.get('theory/sessions', { sessions: [], total: 0, page: 1, limit: 20 });
+  await user.click(screen.getByRole('button', { name: 'Retry history' }));
+  expect(await screen.findByRole('heading', { name: 'No sessions yet' })).toBeVisible();
+});
+```
+
+- A handler (or a plain value) returns the envelope's `data`. `fakeApi.fail(status, message)` throws the way the server responds. Paths may use `:id`; read it from `request.params`, and `request.query` / `request.body` for the rest.
+- An unstubbed route returns a 501 naming it, so a missing stub is loud.
+- Assert on what the learner sees, and on `fakeApi.callsTo('GET', 'theory/sessions')` for what was requested. Fetch results are async: use `findBy*` / `waitFor`.
+- The fake client has `retry: 0`, so a stubbed 5xx fails at once. Error copy is the real mapping (`getApiErrorMessage`), not the server message.
+- `src/pages/SessionHistoryPage.test.tsx` is the reference example. Keep `vi.mock('@/logic', …)` for a test that must replace a layout-level hook (`AppRoutes`, `AuthenticatedLayoutPage`), not for data.
+
 ## Testing a hook
 
 ```ts
