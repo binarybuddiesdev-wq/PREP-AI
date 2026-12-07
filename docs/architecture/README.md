@@ -103,7 +103,7 @@ See [../adr/](../adr/) for the full index. Highlights:
   WRITTEN**. Read this before assuming the system design is complete.
 - [../observability.md](../observability.md) — logging, metrics, tracing,
   alerting, audit log. `/healthz` and `/readyz` reference.
-- [../../Decisions/](../../Decisions/) — earlier product/UX decision docs
+- [../decisions/](../decisions/) — earlier product/UX decision docs
   (DECISIONS-1, DECISIONS-2) — keep these, they're the pre-ADR history
 - [../PISTON_WSL_SETUP_GUIDE.md](../PISTON_WSL_SETUP_GUIDE.md) — Piston
   setup; see ADR-0006 for the isolation posture

@@ -9,9 +9,9 @@ document checklist in [architecture/TODO.md](architecture/TODO.md).
 
 Status meanings:
 
-- **Done** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â implemented and described by the linked API or architecture docs.
-- **Partial** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â a useful part is implemented; the remaining work is listed.
-- **Pending** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â not implemented or not yet designed.
+- **Done** — implemented and described by the linked API or architecture docs.
+- **Partial** — a useful part is implemented; the remaining work is listed.
+- **Pending** — not implemented or not yet designed.
 
 ## Implemented
 

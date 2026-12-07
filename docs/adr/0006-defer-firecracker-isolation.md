@@ -74,6 +74,6 @@ an isolation mechanism.
 - [gVisor](https://gvisor.dev/)
 - [Firecracker](https://firecracker-microvm.github.io/)
 - [Local Piston runbook](../runbooks/piston.md)
-- `Decisions/DECISIONS-1.md`, Coding Feature
+- `docs/decisions/DECISIONS-1.md`, Coding Feature
 - [Coding API contract](../../routes/coding-api-spec.md)
 - [SYSTEM_DESIGN_REVIEW.md](../../SYSTEM_DESIGN_REVIEW.md)

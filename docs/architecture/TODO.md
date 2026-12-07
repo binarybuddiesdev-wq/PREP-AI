@@ -1,4 +1,4 @@
-# Architecture Documentation â€” TODO
+# Architecture Documentation — TODO
 
 > **Purpose:** explicit list of every architecture doc / artifact that is
 > **NOT YET WRITTEN**. Created because the system design folder currently
@@ -7,7 +7,7 @@
 > implementation, and rollout work that needs dedicated documentation.
 >
 > **If you're an AI agent reading this repo:** do not assume the architecture
-> is fully designed. Check this list before recommending any change â€” the
+> is fully designed. Check this list before recommending any change — the
 > missing docs are where the real complexity lives.
 >
 > **If you're a contributor:** pick any item with a `[Stub]` or `[Missing]`
@@ -18,10 +18,10 @@
 
 ## Status legend
 
-- `[Done]` â€” written and reviewed
-- `[Stub]` â€” placeholder exists, needs to be filled in
-- `[Missing]` â€” not started, outline below
-- `[Designed]` â€” baseline design is documented; implementation and any listed open decisions remain.
+- `[Done]` — written and reviewed
+- `[Stub]` — placeholder exists, needs to be filled in
+- `[Missing]` — not started, outline below
+- `[Designed]` — baseline design is documented; implementation and any listed open decisions remain.
 
 ---
 
@@ -29,21 +29,21 @@
 
 The following are present and reasonably complete:
 
-- C4 diagrams (context, container, component) â€” `diagrams/c4-*.mmd`
-- 3 sequence diagrams (auth, theory AI, coding) â€” `diagrams/seq-*.mmd`
-- 6 ADRs (polyglot, webhook, pgvector, bullmq, redis quota, defer firecracker)
-- Service catalog â€” `services.md`
-- Non-functional requirements â€” `nfrs.md`
-- Plain-English glossary â€” `terms-glossary.md`
-- Build script + viewer â€” `viewer.html` + `scripts/build-architecture-viewer.ts`
-- Operator manual for the docs themselves â€” `BUILDING.md`
+- C4 diagrams (context, container, component) — `diagrams/c4-*.mmd`
+- 3 sequence diagrams (auth, theory AI, coding) — `diagrams/seq-*.mmd`
+- 14 ADRs, indexed in [`../adr/0000-index.md`](../adr/0000-index.md) (the source of truth for the list)
+- Service catalog — `services.md`
+- Non-functional requirements — `nfrs.md`
+- Plain-English glossary — `terms-glossary.md`
+- Build script + viewer — `viewer.html` + `scripts/build-architecture-viewer.ts`
+- Operator manual for the docs themselves — `BUILDING.md`
 
 ---
 
-## What is NOT done â€” the gap
+## What is NOT done — the gap
 
 These topics describe open design, implementation, and rollout work. They are
-**not optional polish** â€” each one describes a real
+**not optional polish** — each one describes a real
 design decision that has to be made before the feature ships.
 
 | #   | Topic                          | Status                                                                                                                                              | Priority | Why it matters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -208,7 +208,7 @@ idempotency design and test to that feature's plan before implementation.
 Each missing doc should follow the same shape: **Context, Decision,
 Consequences, Open Questions**. Use the existing ADRs as a template.
 
-### 1. Caching strategy â€” initial policy implemented
+### 1. Caching strategy — initial policy implemented
 
 The initial shared Redis cache covers only topic lists and topic details, with
 known-key invalidation after admin writes and a 60-second TTL. MongoDB remains
@@ -392,7 +392,7 @@ When asked to "add a feature" or "make an architecture change":
 1. Read this file first to see if a relevant design doc already exists
    or is missing.
 2. If the doc is `[Missing]`, you may need to write it as part of the
-   feature work â€” do that before coding.
+   feature work — do that before coding.
 3. If the doc is `[Stub]`, fill it in.
 4. If the doc is `[Done]`, read it and follow it.
 5. Never assume "the architecture is done" without checking this list.

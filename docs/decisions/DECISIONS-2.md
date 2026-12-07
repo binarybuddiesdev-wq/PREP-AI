@@ -350,14 +350,14 @@ Each solved problem is a document: `{ userId, problemIndex, solvedAt }`.
 
 ## Summary of Changes Made
 
-| File                       | Change                                                    |
-| -------------------------- | --------------------------------------------------------- |
-| `prepai-ui.html`           | Added LinkedIn button to auth screen                      |
-| `prepai-ui.html`           | Added setup screen CSS (`.setup-*` styles)                |
-| `prepai-ui.html`           | Added setup screen HTML (`#scr-setup` with 3-step wizard) |
-| `prepai-ui.html`           | Modified `go()` to handle setup view                      |
-| `prepai-ui.html`           | Modified `doAuth()` to route new users to setup           |
-| `prepai-ui.html`           | Added setup navigation functions                          |
-| `prepai-ui.html`           | Changed `isNewUser` to persist via localStorage           |
-| `Decisions/DECISIONS-1.md` | Moved from root to Decisions folder                       |
-| `Decisions/DECISIONS-2.md` | Created with Phase 2 design decisions                     |
+| File                            | Change                                                    |
+| ------------------------------- | --------------------------------------------------------- |
+| `prepai-ui.html`                | Added LinkedIn button to auth screen                      |
+| `prepai-ui.html`                | Added setup screen CSS (`.setup-*` styles)                |
+| `prepai-ui.html`                | Added setup screen HTML (`#scr-setup` with 3-step wizard) |
+| `prepai-ui.html`                | Modified `go()` to handle setup view                      |
+| `prepai-ui.html`                | Modified `doAuth()` to route new users to setup           |
+| `prepai-ui.html`                | Added setup navigation functions                          |
+| `prepai-ui.html`                | Changed `isNewUser` to persist via localStorage           |
+| `docs/decisions/DECISIONS-1.md` | Moved from root to Decisions folder                       |
+| `docs/decisions/DECISIONS-2.md` | Created with Phase 2 design decisions                     |

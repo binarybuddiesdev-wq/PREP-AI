@@ -62,5 +62,5 @@ the service layer.
 
 - [DAOS book, ch. 9 (Polyglot Persistence)](https://databasesdemystified.com/)
 - [Shopify engineering blog: "Deconstructing the Monolith"](https://shopify.engineering/deconstructing-monolith-designing-data-microservices/)
-- `Decisions/DECISIONS-1.md` §"Database Architecture"
+- `docs/decisions/DECISIONS-1.md` §"Database Architecture"
 - `docs/architecture/diagrams/c4-02-container.mmd`

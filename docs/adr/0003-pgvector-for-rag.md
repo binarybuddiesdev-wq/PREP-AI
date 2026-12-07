@@ -74,5 +74,5 @@ Query: `SELECT id, content FROM pdf_chunk WHERE user_id = $1 AND deleted_at IS N
 
 - [pgvector docs](https://github.com/pgvector/pgvector)
 - [Supabase: pgvector vs Pinecone](https://supabase.com/blog/pgvector-vs-pinecone)
-- `Decisions/DECISIONS-1.md` §"PDF as Question Sources"
+- `docs/decisions/DECISIONS-1.md` §"PDF as Question Sources"
 - [SYSTEM_DESIGN_REVIEW.md §B.7](../../SYSTEM_DESIGN_REVIEW.md)

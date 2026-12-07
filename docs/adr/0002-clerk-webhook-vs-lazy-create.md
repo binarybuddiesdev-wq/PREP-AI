@@ -60,5 +60,5 @@ The webhook handler:
 
 - [Clerk docs: Webhooks](https://clerk.com/docs/integrations/webhooks)
 - `routes/webhooks-api-spec.md`
-- `Decisions/DECISIONS-2.md` §"Clerk Webhook Strategy"
+- `docs/decisions/DECISIONS-2.md` §"Clerk Webhook Strategy"
 - `docs/architecture/diagrams/seq-01-auth-webhook.mmd`
