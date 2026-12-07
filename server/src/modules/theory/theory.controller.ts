@@ -13,6 +13,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 
+import { TheoryInsightsService } from './theory-insights.service.js';
+import { TheoryQuestionsService } from './theory-questions.service.js';
 import { TheoryService } from './theory.service.js';
 import {
   StartSessionDto,
@@ -55,7 +57,11 @@ import {
 @ApiBearerAuth()
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class TheoryController {
-  constructor(private readonly theoryService: TheoryService) {}
+  constructor(
+    private readonly theoryService: TheoryService,
+    private readonly questions: TheoryQuestionsService,
+    private readonly insights: TheoryInsightsService
+  ) {}
 
   @Post('session/start')
   @HttpCode(201)
@@ -81,7 +87,7 @@ export class TheoryController {
     @CurrentUser('id') userId: string,
     @Query() dto: GetSessionQuestionsDto
   ) {
-    const data = await this.theoryService.getSessionQuestions(sessionId, userId, dto);
+    const data = await this.questions.getSessionQuestions(sessionId, userId, dto);
     return { message: THEORY_QUESTIONS_FETCHED, data };
   }
 
@@ -136,7 +142,7 @@ export class TheoryController {
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_SESSIONS })
   @ApiResponse(GetSessionHistoryResponse)
   async getSessionHistory(@CurrentUser('id') userId: string, @Query() dto: GetSessionHistoryDto) {
-    const data = await this.theoryService.getSessionHistory(userId, dto);
+    const data = await this.insights.getSessionHistory(userId, dto);
     return { message: THEORY_SESSIONS_FETCHED, data };
   }
 
@@ -145,7 +151,7 @@ export class TheoryController {
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_WEAK_AREAS })
   @ApiResponse(GetWeakAreasResponse)
   async getWeakAreas(@CurrentUser('id') userId: string) {
-    const data = await this.theoryService.getWeakAreas(userId);
+    const data = await this.insights.getWeakAreas(userId);
     return { message: THEORY_WEAK_AREAS_FETCHED, data };
   }
 
@@ -154,7 +160,7 @@ export class TheoryController {
   @ApiOperation({ summary: ApiOperationEnum.THEORY_GET_SCORE_TREND })
   @ApiResponse(GetScoreTrendResponse)
   async getScoreTrend(@CurrentUser('id') userId: string, @Query() dto: GetScoreTrendDto) {
-    const data = await this.theoryService.getScoreTrend(userId, dto);
+    const data = await this.insights.getScoreTrend(userId, dto);
     return { message: THEORY_SCORE_TREND_FETCHED, data };
   }
 

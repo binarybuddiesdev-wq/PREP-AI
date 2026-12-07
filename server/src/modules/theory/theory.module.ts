@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { TheoryInsightsService } from './theory-insights.service.js';
+import { TheoryQuestionsService } from './theory-questions.service.js';
 import { TheoryService } from './theory.service.js';
 import { TheoryController } from './theory.controller.js';
 import { JobQueueModule } from '@/common/jobs/job-queue.module.js';
@@ -12,6 +14,8 @@ import { QuestionBankModule } from '../question-bank/question-bank.module.js';
   imports: [JobQueueModule, MetricsModule, QuestionBankModule],
   providers: [
     TheoryService,
+    TheoryInsightsService,
+    TheoryQuestionsService,
     TheoryEvaluationService,
     TheoryEvaluationWorker,
     TheoryAiTokenBudgetService,

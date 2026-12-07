@@ -7,6 +7,9 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CodingExecutionRequestService } from './coding-execution-request.service.js';
+import { CodingReviewRequestService } from './coding-review-request.service.js';
+import { CodingStatsService } from './coding-stats.service.js';
 import { CodingService } from './coding.service.js';
 import { PrismaService, PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { RedisService } from '@/common/redis/redis.service.js';
@@ -25,8 +28,11 @@ type TMockPostgresClient = {
   $transaction: ReturnType<typeof vi.fn>;
 };
 
-describe('CodingService', () => {
+describe('coding services', () => {
   let service: CodingService;
+  let executions: CodingExecutionRequestService;
+  let reviews: CodingReviewRequestService;
+  let stats: CodingStatsService;
   let mongo: { user: { findUnique: ReturnType<typeof vi.fn> } };
   let postgres: {
     client_: Record<string, unknown>;
@@ -175,16 +181,25 @@ describe('CodingService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CodingService,
+        CodingExecutionRequestService,
+        CodingReviewRequestService,
+        CodingStatsService,
         { provide: PrismaService, useValue: mongo },
         { provide: PrismaPostgresqlService, useValue: postgres },
         { provide: RedisService, useValue: redis },
         { provide: JobQueueService, useValue: jobs },
         { provide: ConfigService, useValue: config },
         { provide: 'PinoLogger:CodingService', useValue: logger },
+        { provide: 'PinoLogger:CodingExecutionRequestService', useValue: logger },
+        { provide: 'PinoLogger:CodingReviewRequestService', useValue: logger },
+        { provide: 'PinoLogger:CodingStatsService', useValue: logger },
       ],
     }).compile();
 
     service = module.get<CodingService>(CodingService);
+    executions = module.get(CodingExecutionRequestService);
+    reviews = module.get(CodingReviewRequestService);
+    stats = module.get(CodingStatsService);
   });
 
   it('aggregates unique accepted problems, UTC streak and server quota usage for the owner', async () => {
@@ -208,7 +223,7 @@ describe('CodingService', () => {
       .mockResolvedValue([problem, { ...problem, id: secondProblemId }]);
     redis.getQuotaUsage.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
 
-    await expect(service.getStats(userId)).resolves.toEqual({
+    await expect(stats.getStats(userId)).resolves.toEqual({
       solved: 2,
       dailySolved: { used: 2, limit: 5 },
       dailyReviews: { used: 1, limit: 3 },
@@ -236,7 +251,7 @@ describe('CodingService', () => {
       )
     );
 
-    await expect(service.getStats(userId)).resolves.toMatchObject({
+    await expect(stats.getStats(userId)).resolves.toMatchObject({
       solved: 0,
       dailySolved: { used: 0, limit: 5 },
       dailyReviews: { used: 0, limit: 3 },
@@ -248,7 +263,7 @@ describe('CodingService', () => {
     const today = new Date().toISOString().slice(0, 10);
     redis.getQuotaUsage.mockResolvedValueOnce(4).mockResolvedValueOnce(3);
 
-    await expect(service.getStats(userId, true)).resolves.toMatchObject({
+    await expect(stats.getStats(userId, true)).resolves.toMatchObject({
       dailySolved: { used: 4, limit: 777 },
       dailyReviews: { used: 3, limit: 555 },
     });
@@ -266,7 +281,7 @@ describe('CodingService', () => {
   it('does not return stats when the Redis quota service is unavailable', async () => {
     redis.getQuotaUsage.mockRejectedValueOnce(new Error('Redis unavailable'));
 
-    await expect(service.getStats(userId)).rejects.toThrow(
+    await expect(stats.getStats(userId)).rejects.toThrow(
       'Coding usage stats are temporarily unavailable'
     );
   });
@@ -274,14 +289,14 @@ describe('CodingService', () => {
   it('does not return stats for a user without a local account', async () => {
     mongo.user.findUnique.mockResolvedValueOnce(null);
 
-    await expect(service.getStats(userId)).rejects.toThrow('User not found');
+    await expect(stats.getStats(userId)).rejects.toThrow('User not found');
     expect(postgres.withTenantContext).not.toHaveBeenCalled();
   });
 
   it('reports the coding database unavailable when the scoped query fails', async () => {
     postgres.withTenantContext = vi.fn().mockRejectedValueOnce(new Error('PostgreSQL unavailable'));
 
-    await expect(service.getStats(userId)).rejects.toThrow(
+    await expect(stats.getStats(userId)).rejects.toThrow(
       'Coding database is temporarily unavailable'
     );
   });
@@ -302,7 +317,7 @@ describe('CodingService', () => {
       pg().codingExecution.findFirst.mockResolvedValueOnce(completedSubmission());
 
       await expect(
-        service.requestCodeReview(sessionId, '55555555-5555-4555-8555-555555555555', userId)
+        reviews.requestCodeReview(sessionId, '55555555-5555-4555-8555-555555555555', userId)
       ).resolves.toEqual({
         id: answer.id,
         status: 'queued',
@@ -351,7 +366,7 @@ describe('CodingService', () => {
         const existing = completedSubmission(status);
         pg().codingExecution.findFirst.mockResolvedValueOnce(existing);
 
-        await expect(service.requestCodeReview(sessionId, existing.id, userId)).resolves.toEqual({
+        await expect(reviews.requestCodeReview(sessionId, existing.id, userId)).resolves.toEqual({
           id: answer.id,
           status,
           aiReviewJson: null,
@@ -364,12 +379,12 @@ describe('CodingService', () => {
 
     it('rejects reviews for missing, unowned, non-submit, or unfinished executions', async () => {
       pg().codingExecution.findFirst.mockResolvedValueOnce(null);
-      await expect(service.requestCodeReview(sessionId, 'missing', userId)).rejects.toBeInstanceOf(
+      await expect(reviews.requestCodeReview(sessionId, 'missing', userId)).rejects.toBeInstanceOf(
         NotFoundException
       );
 
       pg().codingExecution.findFirst.mockResolvedValueOnce(null);
-      await expect(service.requestCodeReview(sessionId, 'foreign', userId)).rejects.toBeInstanceOf(
+      await expect(reviews.requestCodeReview(sessionId, 'foreign', userId)).rejects.toBeInstanceOf(
         NotFoundException
       );
 
@@ -377,7 +392,7 @@ describe('CodingService', () => {
         ...completedSubmission(),
         operation: 'run',
       });
-      await expect(service.requestCodeReview(sessionId, 'run', userId)).rejects.toBeInstanceOf(
+      await expect(reviews.requestCodeReview(sessionId, 'run', userId)).rejects.toBeInstanceOf(
         ConflictException
       );
 
@@ -386,7 +401,7 @@ describe('CodingService', () => {
         status: 'running',
       });
       await expect(
-        service.requestCodeReview(sessionId, 'unfinished', userId)
+        reviews.requestCodeReview(sessionId, 'unfinished', userId)
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -395,7 +410,7 @@ describe('CodingService', () => {
       redis.reserveQuota.mockResolvedValueOnce({ allowed: false, count: 3 });
 
       await expect(
-        service.requestCodeReview(sessionId, '55555555-5555-4555-8555-555555555555', userId)
+        reviews.requestCodeReview(sessionId, '55555555-5555-4555-8555-555555555555', userId)
       ).rejects.toThrow('Daily AI code review limit reached');
       expect(pg().codingAnswer.updateMany).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -404,7 +419,7 @@ describe('CodingService', () => {
     it('uses an isolated local test quota for code reviews', async () => {
       pg().codingExecution.findFirst.mockResolvedValueOnce(completedSubmission());
 
-      await service.requestCodeReview(
+      await reviews.requestCodeReview(
         sessionId,
         '55555555-5555-4555-8555-555555555555',
         userId,
@@ -426,7 +441,7 @@ describe('CodingService', () => {
       pg().codingAnswer.updateMany.mockResolvedValueOnce({ count: 0 });
 
       await expect(
-        service.requestCodeReview(sessionId, execution.id, userId)
+        reviews.requestCodeReview(sessionId, execution.id, userId)
       ).resolves.toMatchObject({ id: answer.id, status: 'queued' });
       expect(redis.releaseQuota).toHaveBeenCalledWith(
         `coding-reviews:${userId}:${new Date().toISOString().slice(0, 10)}`
@@ -441,7 +456,7 @@ describe('CodingService', () => {
         .mockRejectedValueOnce(new Error('PostgreSQL unavailable'));
       pg().codingAnswer.updateMany.mockResolvedValueOnce({ count: 0 });
 
-      await expect(service.requestCodeReview(sessionId, execution.id, userId)).rejects.toThrow(
+      await expect(reviews.requestCodeReview(sessionId, execution.id, userId)).rejects.toThrow(
         'PostgreSQL unavailable'
       );
       expect(redis.releaseQuota).toHaveBeenCalledTimes(1);
@@ -452,7 +467,7 @@ describe('CodingService', () => {
       jobs.enqueue.mockRejectedValueOnce(new Error('queue unavailable'));
 
       await expect(
-        service.requestCodeReview(sessionId, '55555555-5555-4555-8555-555555555555', userId)
+        reviews.requestCodeReview(sessionId, '55555555-5555-4555-8555-555555555555', userId)
       ).resolves.toMatchObject({ id: answer.id, status: 'queued' });
       expect(pg().codingAnswer.updateMany).toHaveBeenCalledOnce();
       expect(logger.warn).toHaveBeenCalledWith(
@@ -709,7 +724,7 @@ describe('CodingService', () => {
     it('persists the execution before enqueueing and returns its durable queued status', async () => {
       jobs.enqueue.mockResolvedValueOnce('queue-job-id');
 
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
+      await expect(executions.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
         expect.objectContaining({ ...queuedExecution, id: expect.any(String) })
       );
 
@@ -739,7 +754,7 @@ describe('CodingService', () => {
     });
 
     it('persists a queued run for the session owner without consuming solve quota', async () => {
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
+      await expect(executions.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
         expect.objectContaining({ ...queuedExecution, id: expect.any(String) })
       );
 
@@ -768,7 +783,7 @@ describe('CodingService', () => {
     });
 
     it('requires an idempotency key before loading or queueing a run', async () => {
-      await expect(service.runCode(sessionId, userId, dto, '')).rejects.toBeInstanceOf(
+      await expect(executions.runCode(sessionId, userId, dto, '')).rejects.toBeInstanceOf(
         BadRequestException
       );
       expect(pg().codingExecution.create).not.toHaveBeenCalled();
@@ -788,7 +803,7 @@ describe('CodingService', () => {
       };
       pg().codingExecution.findFirst.mockResolvedValueOnce(persisted);
 
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
+      await expect(executions.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
         expect.objectContaining({ id: executionId, operation: 'run' })
       );
 
@@ -806,9 +821,9 @@ describe('CodingService', () => {
         sourceCode: 'different code',
       });
 
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).rejects.toBeInstanceOf(
-        ConflictException
-      );
+      await expect(
+        executions.runCode(sessionId, userId, dto, 'request_001')
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(redis.reserveQuota).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
@@ -827,7 +842,7 @@ describe('CodingService', () => {
       pg().codingExecution.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(persisted);
       pg().codingExecution.create.mockRejectedValueOnce({ code: 'P2002' });
 
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
+      await expect(executions.runCode(sessionId, userId, dto, 'request_001')).resolves.toEqual(
         expect.objectContaining({ id: executionId })
       );
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -850,7 +865,7 @@ describe('CodingService', () => {
       });
 
       await expect(
-        service.runCode(otherSessionId, userId, dto, 'request_001')
+        executions.runCode(otherSessionId, userId, dto, 'request_001')
       ).rejects.toBeInstanceOf(ConflictException);
       expect(redis.reserveQuota).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -868,7 +883,7 @@ describe('CodingService', () => {
       const changedDto = { ...dto, problemId: secondProblemId };
 
       await expect(
-        service.runCode(sessionId, userId, changedDto, 'request_001')
+        executions.runCode(sessionId, userId, changedDto, 'request_001')
       ).rejects.toBeInstanceOf(ConflictException);
       expect(pg().codingQuestion.findFirst).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -877,7 +892,7 @@ describe('CodingService', () => {
     it('returns 404 for another user’s session without running Piston', async () => {
       pg().codingSession.findFirst.mockResolvedValueOnce(null);
       await expect(
-        service.runCode(sessionId, 'other_user', dto, 'request_001')
+        executions.runCode(sessionId, 'other_user', dto, 'request_001')
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
@@ -887,24 +902,24 @@ describe('CodingService', () => {
         ...session,
         problemIds: [secondProblemId],
       });
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).rejects.toBeInstanceOf(
-        NotFoundException
-      );
+      await expect(
+        executions.runCode(sessionId, userId, dto, 'request_001')
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
 
     it('rejects a completed session before calling Piston', async () => {
       pg().codingSession.findFirst.mockResolvedValueOnce({ ...session, status: 'completed' });
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).rejects.toBeInstanceOf(
-        ConflictException
-      );
+      await expect(
+        executions.runCode(sessionId, userId, dto, 'request_001')
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
 
     it('rejects execution over the per-user rate limit before calling Piston', async () => {
       redis.reserveQuota.mockResolvedValueOnce({ allowed: false, count: 10 });
 
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).rejects.toThrow(
+      await expect(executions.runCode(sessionId, userId, dto, 'request_001')).rejects.toThrow(
         'Code execution rate limit exceeded'
       );
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -913,7 +928,7 @@ describe('CodingService', () => {
     it('fails closed with 503 when Redis cannot reserve execution capacity', async () => {
       redis.reserveQuota.mockRejectedValueOnce(new Error('redis down'));
 
-      await expect(service.runCode(sessionId, userId, dto, 'request_001')).rejects.toThrow(
+      await expect(executions.runCode(sessionId, userId, dto, 'request_001')).rejects.toThrow(
         'Code execution rate limiter is temporarily unavailable'
       );
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -928,7 +943,9 @@ describe('CodingService', () => {
     } satisfies ExecuteCodingDto;
 
     it('persists a queued submission and passes the reserved solve slot to the worker', async () => {
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).resolves.toEqual(
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).resolves.toEqual(
         expect.objectContaining({ ...queuedExecution, id: expect.any(String), operation: 'submit' })
       );
 
@@ -958,7 +975,7 @@ describe('CodingService', () => {
     });
 
     it('uses the local test solve quota only for an explicitly test-mode submission', async () => {
-      await service.submitSolution(sessionId, userId, dto, 'test-mode-submit', true);
+      await executions.submitSolution(sessionId, userId, dto, 'test-mode-submit', true);
 
       expect(redis.reserveUniqueQuota).toHaveBeenCalledWith(
         expect.stringMatching(/:local-test$/),
@@ -983,9 +1000,9 @@ describe('CodingService', () => {
       };
       pg().codingExecution.findFirst.mockResolvedValueOnce(persisted);
 
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).resolves.toEqual(
-        expect.objectContaining({ id: executionId, operation: 'submit' })
-      );
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).resolves.toEqual(expect.objectContaining({ id: executionId, operation: 'submit' }));
 
       expect(redis.reserveQuota).not.toHaveBeenCalled();
       expect(redis.reserveUniqueQuota).not.toHaveBeenCalled();
@@ -994,7 +1011,7 @@ describe('CodingService', () => {
     });
 
     it('leaves completed outcome handling and answer creation to the worker', async () => {
-      await service.submitSolution(sessionId, userId, dto, 'request_001');
+      await executions.submitSolution(sessionId, userId, dto, 'request_001');
 
       expect(redis.finalizeUniqueQuota).not.toHaveBeenCalled();
       expect(pg().codingAnswer.create).not.toHaveBeenCalled();
@@ -1006,7 +1023,7 @@ describe('CodingService', () => {
     it('does not call Piston when the solve limit is reached', async () => {
       redis.reserveUniqueQuota.mockResolvedValueOnce({ status: 'limit', count: 5 });
       await expect(
-        service.submitSolution(sessionId, userId, dto, 'request_001')
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
       ).rejects.toBeInstanceOf(ConflictException);
       expect(jobs.enqueue).not.toHaveBeenCalled();
       expect(pg().codingAnswer.create).not.toHaveBeenCalled();
@@ -1015,9 +1032,9 @@ describe('CodingService', () => {
     it('rejects submit over the execution rate limit before Piston and daily solve reservation', async () => {
       redis.reserveQuota.mockResolvedValueOnce({ allowed: false, count: 10 });
 
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).rejects.toThrow(
-        'Code execution rate limit exceeded'
-      );
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).rejects.toThrow('Code execution rate limit exceeded');
       expect(jobs.enqueue).not.toHaveBeenCalled();
       expect(redis.reserveUniqueQuota).not.toHaveBeenCalled();
     });
@@ -1025,7 +1042,7 @@ describe('CodingService', () => {
     it('does not call Piston when this same problem is being submitted concurrently', async () => {
       redis.reserveUniqueQuota.mockResolvedValueOnce({ status: 'in_progress', count: 1 });
       await expect(
-        service.submitSolution(sessionId, userId, dto, 'request_001')
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
       ).rejects.toBeInstanceOf(ConflictException);
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
@@ -1044,9 +1061,9 @@ describe('CodingService', () => {
       pg().codingExecution.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(persisted);
       redis.reserveUniqueQuota.mockResolvedValueOnce({ status: 'in_progress', count: 1 });
 
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).resolves.toEqual(
-        expect.objectContaining({ id: executionId, operation: 'submit' })
-      );
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).resolves.toEqual(expect.objectContaining({ id: executionId, operation: 'submit' }));
       expect(pg().codingExecution.create).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
@@ -1054,9 +1071,9 @@ describe('CodingService', () => {
     it('returns 404 when the authenticated user record is missing', async () => {
       mongo.user.findUnique.mockResolvedValueOnce(null);
 
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).rejects.toThrow(
-        'User not found'
-      );
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).rejects.toThrow('User not found');
       expect(redis.reserveUniqueQuota).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
@@ -1065,14 +1082,14 @@ describe('CodingService', () => {
       redis.reserveUniqueQuota.mockRejectedValueOnce(new Error('Redis unavailable'));
 
       await expect(
-        service.submitSolution(sessionId, userId, dto, 'request_001')
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
 
     it('saves a previously solved problem without reserving another daily solve slot', async () => {
       redis.reserveUniqueQuota.mockResolvedValueOnce({ status: 'already_solved', count: 1 });
-      await service.submitSolution(sessionId, userId, dto, 'request_001');
+      await executions.submitSolution(sessionId, userId, dto, 'request_001');
       expect(jobs.enqueue).toHaveBeenCalledOnce();
       expect(redis.finalizeUniqueQuota).not.toHaveBeenCalled();
     });
@@ -1080,7 +1097,7 @@ describe('CodingService', () => {
     it('releases the slot when Piston fails', async () => {
       jobs.enqueue.mockRejectedValueOnce(new ServiceUnavailableException());
       await expect(
-        service.submitSolution(sessionId, userId, dto, 'request_001')
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
       expect(redis.finalizeUniqueQuota).toHaveBeenCalledWith(
         expect.any(String),
@@ -1096,9 +1113,9 @@ describe('CodingService', () => {
       jobs.enqueue.mockRejectedValueOnce(new ServiceUnavailableException('worker unavailable'));
       redis.finalizeUniqueQuota.mockRejectedValueOnce(new Error('Redis unavailable'));
 
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).rejects.toThrow(
-        'worker unavailable'
-      );
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).rejects.toThrow('worker unavailable');
       expect(logger.error).toHaveBeenCalledWith(
         { err: expect.any(Error) },
         'Failed to release a coding solve reservation'
@@ -1107,9 +1124,9 @@ describe('CodingService', () => {
 
     it('releases the slot when durable execution creation fails', async () => {
       pg().codingExecution.create.mockRejectedValueOnce(new Error('database write failed'));
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).rejects.toThrow(
-        'Coding database is temporarily unavailable'
-      );
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).rejects.toThrow('Coding database is temporarily unavailable');
       expect(redis.finalizeUniqueQuota).toHaveBeenCalledWith(
         expect.any(String),
         expect.any(String),
@@ -1121,7 +1138,9 @@ describe('CodingService', () => {
 
     it('allows resubmission for an already solved problem without reserving solve quota', async () => {
       redis.reserveUniqueQuota.mockResolvedValueOnce({ status: 'already_solved', count: 1 });
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).resolves.toEqual(
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).resolves.toEqual(
         expect.objectContaining({ ...queuedExecution, id: expect.any(String), operation: 'submit' })
       );
       expect(jobs.enqueue).toHaveBeenCalledOnce();
@@ -1131,7 +1150,9 @@ describe('CodingService', () => {
     });
 
     it('leaves session completion race handling to the transactional worker', async () => {
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).resolves.toEqual(
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).resolves.toEqual(
         expect.objectContaining({ ...queuedExecution, id: expect.any(String), operation: 'submit' })
       );
       expect(pg().codingSession.updateMany).not.toHaveBeenCalled();
@@ -1141,7 +1162,7 @@ describe('CodingService', () => {
     it('returns 404 for a session not owned by the caller', async () => {
       pg().codingSession.findFirst.mockResolvedValueOnce(null);
       await expect(
-        service.submitSolution(sessionId, 'other_user', dto, 'request_001')
+        executions.submitSolution(sessionId, 'other_user', dto, 'request_001')
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(redis.reserveUniqueQuota).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -1153,7 +1174,7 @@ describe('CodingService', () => {
         problemIds: [secondProblemId],
       });
       await expect(
-        service.submitSolution(sessionId, userId, dto, 'request_001')
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(redis.reserveUniqueQuota).not.toHaveBeenCalled();
       expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -1162,9 +1183,9 @@ describe('CodingService', () => {
     it('returns 404 when an assigned coding problem no longer exists', async () => {
       pg().codingQuestion.findFirst.mockResolvedValueOnce(null);
 
-      await expect(service.submitSolution(sessionId, userId, dto, 'request_001')).rejects.toThrow(
-        'Coding problem not found'
-      );
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_001')
+      ).rejects.toThrow('Coding problem not found');
       expect(redis.reserveUniqueQuota).not.toHaveBeenCalled();
     });
   });
@@ -1174,9 +1195,9 @@ describe('CodingService', () => {
       const detailedExecution = { ...queuedExecution, answer: null };
       pg().codingExecution.findFirst.mockResolvedValueOnce(detailedExecution);
 
-      await expect(service.getExecution(sessionId, detailedExecution.id, userId)).resolves.toEqual(
-        detailedExecution
-      );
+      await expect(
+        executions.getExecution(sessionId, detailedExecution.id, userId)
+      ).resolves.toEqual(detailedExecution);
       expect(pg().codingExecution.findFirst).toHaveBeenCalledWith({
         where: { id: detailedExecution.id, sessionId, userId },
         select: expect.objectContaining({ id: true, status: true, result: true, answer: true }),
@@ -1187,7 +1208,7 @@ describe('CodingService', () => {
       pg().codingExecution.findFirst.mockResolvedValueOnce(null);
 
       await expect(
-        service.getExecution(sessionId, queuedExecution.id, 'other_user')
+        executions.getExecution(sessionId, queuedExecution.id, 'other_user')
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 

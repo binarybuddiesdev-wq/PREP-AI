@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { CodingController } from './coding.controller.js';
+import { CodingExecutionRequestService } from './coding-execution-request.service.js';
+import { CodingReviewRequestService } from './coding-review-request.service.js';
+import { CodingStatsService } from './coding-stats.service.js';
 import { CodingService } from './coding.service.js';
 import { PistonClient } from './piston.client.js';
 import { JobQueueModule } from '@/common/jobs/job-queue.module.js';
@@ -16,6 +19,9 @@ import { QuestionBankModule } from '../question-bank/question-bank.module.js';
   controllers: [CodingController],
   providers: [
     CodingService,
+    CodingExecutionRequestService,
+    CodingReviewRequestService,
+    CodingStatsService,
     PistonClient,
     CodingExecutionService,
     CodingExecutionWorker,

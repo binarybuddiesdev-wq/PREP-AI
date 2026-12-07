@@ -12,6 +12,9 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { CodingExecutionRequestService } from './coding-execution-request.service.js';
+import { CodingReviewRequestService } from './coding-review-request.service.js';
+import { CodingStatsService } from './coding-stats.service.js';
 import { CodingService } from './coding.service.js';
 import {
   CodingSessionHistoryDto,
@@ -57,7 +60,12 @@ import {
 @ApiBearerAuth()
 @UseGuards(ClerkAuthGuard, RolesGuard)
 export class CodingController {
-  constructor(private readonly codingService: CodingService) {}
+  constructor(
+    private readonly codingService: CodingService,
+    private readonly executionRequests: CodingExecutionRequestService,
+    private readonly reviewRequests: CodingReviewRequestService,
+    private readonly statsService: CodingStatsService
+  ) {}
 
   @Get('stats')
   @HttpCode(200)
@@ -69,7 +77,7 @@ export class CodingController {
   ) {
     return {
       message: CODING_STATS_FETCHED,
-      data: await this.codingService.getStats(userId, localTestMode),
+      data: await this.statsService.getStats(userId, localTestMode),
     };
   }
 
@@ -124,7 +132,7 @@ export class CodingController {
   ) {
     return {
       message: CODING_EXECUTION_QUEUED,
-      data: await this.codingService.runCode(sessionId, userId, dto, idempotencyKey),
+      data: await this.executionRequests.runCode(sessionId, userId, dto, idempotencyKey),
     };
   }
 
@@ -142,7 +150,7 @@ export class CodingController {
   ) {
     return {
       message: CODING_SUBMISSION_QUEUED,
-      data: await this.codingService.submitSolution(
+      data: await this.executionRequests.submitSolution(
         sessionId,
         userId,
         dto,
@@ -163,7 +171,7 @@ export class CodingController {
   ) {
     return {
       message: CODING_EXECUTION_FETCHED,
-      data: await this.codingService.getExecution(sessionId, executionId, userId),
+      data: await this.executionRequests.getExecution(sessionId, executionId, userId),
     };
   }
 
@@ -179,7 +187,7 @@ export class CodingController {
   ) {
     return {
       message: CODING_REVIEW_QUEUED,
-      data: await this.codingService.requestCodeReview(
+      data: await this.reviewRequests.requestCodeReview(
         sessionId,
         executionId,
         userId,

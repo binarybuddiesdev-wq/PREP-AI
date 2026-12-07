@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { TheoryInsightsService } from './theory-insights.service.js';
+import { TheoryQuestionsService } from './theory-questions.service.js';
 import { TheoryService } from './theory.service.js';
 import { StartSessionDto } from './dto/start-session.dto.js';
 import { PrismaService, PrismaPostgresqlService } from '@/prisma/prisma.service.js';
@@ -20,6 +22,8 @@ import {} from '@/common/index.js';
 describe('TheoryService', () => {
   afterEach(() => vi.unstubAllEnvs());
   let service: TheoryService;
+  let questions: TheoryQuestionsService;
+  let insights: TheoryInsightsService;
   let prisma: {
     user: { findUnique: ReturnType<typeof vi.fn> };
     pdfSource: { findMany: ReturnType<typeof vi.fn> };
@@ -185,16 +189,22 @@ describe('TheoryService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TheoryService,
+        TheoryInsightsService,
+        TheoryQuestionsService,
         { provide: PrismaService, useValue: prisma },
         { provide: PrismaPostgresqlService, useValue: postgres },
         { provide: RedisService, useValue: redis },
         { provide: JobQueueService, useValue: jobs },
         { provide: ConfigService, useValue: config },
         { provide: 'PinoLogger:TheoryService', useValue: mockPinoLogger },
+        { provide: 'PinoLogger:TheoryInsightsService', useValue: mockPinoLogger },
+        { provide: 'PinoLogger:TheoryQuestionsService', useValue: mockPinoLogger },
       ],
     }).compile();
 
     service = module.get<TheoryService>(TheoryService);
+    questions = module.get(TheoryQuestionsService);
+    insights = module.get(TheoryInsightsService);
   });
 
   let sessionKeySequence = 0;
@@ -266,7 +276,7 @@ describe('TheoryService', () => {
   });
 
   it.each([
-    ['getSessionQuestions', () => service.getSessionQuestions('session_001', 'user_001', {})],
+    ['getSessionQuestions', () => questions.getSessionQuestions('session_001', 'user_001', {})],
     [
       'submitAnswer',
       () =>
@@ -282,9 +292,9 @@ describe('TheoryService', () => {
     ],
     ['completeSession', () => service.completeSession('session_001', 'user_001')],
     ['getSessionDetail', () => service.getSessionDetail('session_001', 'user_001')],
-    ['getSessionHistory', () => service.getSessionHistory('user_001', {})],
-    ['getWeakAreas', () => service.getWeakAreas('user_001')],
-    ['getScoreTrend', () => service.getScoreTrend('user_001', {})],
+    ['getSessionHistory', () => insights.getSessionHistory('user_001', {})],
+    ['getWeakAreas', () => insights.getWeakAreas('user_001')],
+    ['getScoreTrend', () => insights.getScoreTrend('user_001', {})],
   ])('returns 503 when PostgreSQL is unavailable for %s', async (_method, invoke) => {
     Object.defineProperty(postgres, 'client_', { configurable: true, value: undefined });
 
@@ -656,7 +666,7 @@ describe('TheoryService', () => {
       postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
       prisma.question.findMany.mockResolvedValue(mockQuestions);
 
-      const result = await service.getSessionQuestions('session_001', 'user_001', dto);
+      const result = await questions.getSessionQuestions('session_001', 'user_001', dto);
 
       expect(result).toEqual(mockQuestions);
       expect(postgres.client_.theorySession.findFirst).toHaveBeenCalledWith({
@@ -679,9 +689,9 @@ describe('TheoryService', () => {
       postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
       prisma.question.findMany.mockResolvedValue(mockQuestions);
       const assignTheoryQuestions = vi.fn().mockResolvedValue(['q_002']);
-      Object.assign(service, { questionAssignment: { assignTheoryQuestions } });
+      Object.assign(questions, { questionAssignment: { assignTheoryQuestions } });
 
-      const result = await service.getSessionQuestions('session_001', 'user_001', dto);
+      const result = await questions.getSessionQuestions('session_001', 'user_001', dto);
 
       expect(result).toEqual([mockQuestions[1]]);
       expect(assignTheoryQuestions).toHaveBeenCalledWith(
@@ -696,7 +706,7 @@ describe('TheoryService', () => {
     it('should throw NotFoundException when session not found', async () => {
       postgres.client_.theorySession.findFirst.mockResolvedValue(null);
 
-      await expect(service.getSessionQuestions('bad_id', 'user_001', dto)).rejects.toThrow(
+      await expect(questions.getSessionQuestions('bad_id', 'user_001', dto)).rejects.toThrow(
         NotFoundException
       );
     });
@@ -704,7 +714,7 @@ describe('TheoryService', () => {
     it('should hide another users session with NotFoundException', async () => {
       postgres.client_.theorySession.findFirst.mockResolvedValue(null);
 
-      await expect(service.getSessionQuestions('session_001', 'other_user', dto)).rejects.toThrow(
+      await expect(questions.getSessionQuestions('session_001', 'other_user', dto)).rejects.toThrow(
         NotFoundException
       );
       expect(postgres.client_.theorySession.findFirst).toHaveBeenCalledWith({
@@ -716,7 +726,7 @@ describe('TheoryService', () => {
       postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
       prisma.question.findMany.mockResolvedValue(mockQuestions);
 
-      await service.getSessionQuestions('session_001', 'user_001', { limit: 5 });
+      await questions.getSessionQuestions('session_001', 'user_001', { limit: 5 });
 
       expect(prisma.question.findMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
@@ -731,7 +741,7 @@ describe('TheoryService', () => {
       postgres.client_.theorySession.findMany.mockResolvedValue([]);
       prisma.question.findMany.mockResolvedValue(mockQuestions);
 
-      const result = await service.getSessionQuestions('session_001', 'user_001', dto);
+      const result = await questions.getSessionQuestions('session_001', 'user_001', dto);
 
       expect(result).toEqual(mockQuestions);
       expect(prisma.question.findMany).toHaveBeenCalledWith({
@@ -754,7 +764,7 @@ describe('TheoryService', () => {
         pdfGenerationStatus: 'queued',
       });
 
-      await expect(service.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
+      await expect(questions.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
         ConflictException
       );
       expect(prisma.question.findMany).not.toHaveBeenCalled();
@@ -767,7 +777,7 @@ describe('TheoryService', () => {
         pdfGenerationStatus: 'failed',
         pdfGenerationError: 'daily_ai_token_budget_exceeded',
       });
-      await expect(service.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
+      await expect(questions.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
         'Daily AI token budget reached'
       );
 
@@ -777,7 +787,7 @@ describe('TheoryService', () => {
         pdfGenerationStatus: 'failed',
         pdfGenerationError: 'unsafe_source_content',
       });
-      await expect(service.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
+      await expect(questions.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
         'PDF content could not be safely used to generate questions'
       );
       expect(prisma.question.findMany).not.toHaveBeenCalled();
@@ -789,7 +799,7 @@ describe('TheoryService', () => {
         topicId: null,
       });
 
-      await expect(service.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
+      await expect(questions.getSessionQuestions('session_001', 'user_001', dto)).rejects.toThrow(
         BadRequestException
       );
       expect(prisma.question.findMany).not.toHaveBeenCalled();
@@ -806,7 +816,7 @@ describe('TheoryService', () => {
       ]);
       prisma.question.findMany.mockResolvedValue(mockQuestions);
 
-      await service.getSessionQuestions('session_001', 'user_001', dto);
+      await questions.getSessionQuestions('session_001', 'user_001', dto);
 
       expect(prisma.question.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { topicId: { in: ['topic_001'] }, difficulty: 'Mid' } })
@@ -1241,7 +1251,7 @@ describe('TheoryService', () => {
       ]);
       postgres.client_.theorySession.count.mockResolvedValue(2);
 
-      const result = await service.getSessionHistory('user_001', { page: 1, limit: 20 });
+      const result = await insights.getSessionHistory('user_001', { page: 1, limit: 20 });
 
       expect(result.sessions).toHaveLength(2);
       expect(result.total).toBe(2);
@@ -1253,7 +1263,7 @@ describe('TheoryService', () => {
       postgres.client_.theorySession.findMany.mockResolvedValue([]);
       postgres.client_.theorySession.count.mockResolvedValue(0);
 
-      const result = await service.getSessionHistory('user_001', {});
+      const result = await insights.getSessionHistory('user_001', {});
 
       expect(result.page).toBe(1);
       expect(result.limit).toBe(20);
@@ -1275,7 +1285,7 @@ describe('TheoryService', () => {
       postgres.client_.theorySession.findMany.mockResolvedValue(sessions);
       prisma.topic.findMany.mockResolvedValue([mockTopic]);
 
-      const result = await service.getWeakAreas('user_001');
+      const result = await insights.getWeakAreas('user_001');
 
       expect(result).toHaveLength(1);
       expect(result[0].topicId).toBe('topic_001');
@@ -1299,7 +1309,7 @@ describe('TheoryService', () => {
         { id: 'topic_002', name: 'Node.js' },
       ]);
 
-      await service.getWeakAreas('user_001');
+      await insights.getWeakAreas('user_001');
 
       expect(prisma.topic.findMany).toHaveBeenCalledTimes(1);
       expect(prisma.topic.findMany).toHaveBeenCalledWith({
@@ -1313,7 +1323,7 @@ describe('TheoryService', () => {
       const sessions = [{ ...mockSession, topicId: 'topic_001', avgScore: 8 }];
       postgres.client_.theorySession.findMany.mockResolvedValue(sessions);
 
-      const result = await service.getWeakAreas('user_001');
+      const result = await insights.getWeakAreas('user_001');
 
       expect(result).toHaveLength(0);
     });
@@ -1329,7 +1339,7 @@ describe('TheoryService', () => {
         { id: 'topic_002', name: 'Node.js' },
       ]);
 
-      const result = await service.getWeakAreas('user_001');
+      const result = await insights.getWeakAreas('user_001');
 
       expect(result).toHaveLength(2);
       expect(result[0].avgScore).toBe(3);
@@ -1344,7 +1354,7 @@ describe('TheoryService', () => {
       postgres.client_.theorySession.findMany.mockResolvedValue(sessions);
       prisma.topic.findMany.mockResolvedValue([]);
 
-      await expect(service.getWeakAreas('user_001')).resolves.toMatchObject([
+      await expect(insights.getWeakAreas('user_001')).resolves.toMatchObject([
         { topicId: 'deleted-topic', topicName: 'Unknown Topic', avgScore: 4 },
       ]);
     });
@@ -1358,7 +1368,7 @@ describe('TheoryService', () => {
       ]);
       prisma.topic.findMany.mockResolvedValue([mockTopic]);
 
-      await expect(service.getWeakAreas('user_001')).resolves.toMatchObject([
+      await expect(insights.getWeakAreas('user_001')).resolves.toMatchObject([
         { lastPracticed: later, avgScore: 5 },
       ]);
     });
@@ -1372,7 +1382,7 @@ describe('TheoryService', () => {
       ];
       postgres.client_.theorySession.findMany.mockResolvedValue(sessions);
 
-      const result = await service.getScoreTrend('user_001', { limit: 7 });
+      const result = await insights.getScoreTrend('user_001', { limit: 7 });
 
       expect(result).toHaveLength(2);
       expect(result[0].date).toBe('2026-07-24');
@@ -1390,7 +1400,7 @@ describe('TheoryService', () => {
     it('should return empty array when no completed sessions', async () => {
       postgres.client_.theorySession.findMany.mockResolvedValue([]);
 
-      const result = await service.getScoreTrend('user_001', { limit: 7 });
+      const result = await insights.getScoreTrend('user_001', { limit: 7 });
 
       expect(result).toHaveLength(0);
     });
@@ -1398,7 +1408,7 @@ describe('TheoryService', () => {
     it('should use default limit of 7', async () => {
       postgres.client_.theorySession.findMany.mockResolvedValue([]);
 
-      await service.getScoreTrend('user_001', {});
+      await insights.getScoreTrend('user_001', {});
 
       expect(postgres.client_.theorySession.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ take: 7 })

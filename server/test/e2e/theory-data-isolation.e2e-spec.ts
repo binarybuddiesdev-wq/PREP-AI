@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TheoryInsightsService } from '../../src/modules/theory/theory-insights.service.js';
+import { TheoryQuestionsService } from '../../src/modules/theory/theory-questions.service.js';
 import { TheoryService } from '../../src/modules/theory/theory.service.js';
 import {
   connectIsolationTestDatabases,
@@ -17,6 +19,8 @@ describe('PostgreSQL theory data isolation', () => {
   let database: TDatabase | undefined;
   let users: TUserPair | undefined;
   let service: TheoryService;
+  let questions: TheoryQuestionsService;
+  let insights: TheoryInsightsService;
   let topicId: string;
   let sessionA: { id: string };
   let sessionB: { id: string };
@@ -41,6 +45,17 @@ describe('PostgreSQL theory data isolation', () => {
       redis as never,
       jobs as never,
       { get: () => undefined } as never,
+      createIntegrationLogger() as never
+    );
+    insights = new TheoryInsightsService(
+      database.mongo,
+      database.postgresProvider,
+      createIntegrationLogger() as never
+    );
+    questions = new TheoryQuestionsService(
+      database.mongo,
+      database.postgresProvider,
+      insights,
       createIntegrationLogger() as never
     );
 
@@ -145,10 +160,10 @@ describe('PostgreSQL theory data isolation', () => {
 
   it('allows a user to fetch questions through their own topic session only', async () => {
     await expect(
-      service.getSessionQuestions(sessionA.id, users!.userA.clerkUserId, {})
+      questions.getSessionQuestions(sessionA.id, users!.userA.clerkUserId, {})
     ).resolves.toMatchObject([{ topicId, difficulty: 'Junior' }]);
     await expect(
-      service.getSessionQuestions(sessionB.id, users!.userA.clerkUserId, {})
+      questions.getSessionQuestions(sessionB.id, users!.userA.clerkUserId, {})
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -220,7 +235,7 @@ describe('PostgreSQL theory data isolation', () => {
   });
 
   it('limits theory history and counts to the caller', async () => {
-    const history = await service.getSessionHistory(users!.userA.clerkUserId, {
+    const history = await insights.getSessionHistory(users!.userA.clerkUserId, {
       page: 1,
       limit: 100,
     });
@@ -233,13 +248,13 @@ describe('PostgreSQL theory data isolation', () => {
   });
 
   it('limits weak-area summaries and score trends to each caller', async () => {
-    await expect(service.getWeakAreas(users!.userA.clerkUserId)).resolves.toMatchObject([
+    await expect(insights.getWeakAreas(users!.userA.clerkUserId)).resolves.toMatchObject([
       { topicId, avgScore: 4, sessionsCount: 1 },
     ]);
-    await expect(service.getWeakAreas(users!.userB.clerkUserId)).resolves.toEqual([]);
+    await expect(insights.getWeakAreas(users!.userB.clerkUserId)).resolves.toEqual([]);
 
-    const trendA = await service.getScoreTrend(users!.userA.clerkUserId, { limit: 100 });
-    const trendB = await service.getScoreTrend(users!.userB.clerkUserId, { limit: 100 });
+    const trendA = await insights.getScoreTrend(users!.userA.clerkUserId, { limit: 100 });
+    const trendB = await insights.getScoreTrend(users!.userB.clerkUserId, { limit: 100 });
     expect(trendA.map(({ avgScore }) => avgScore)).toContain(4);
     expect(trendA.map(({ avgScore }) => avgScore)).not.toContain(10);
     expect(trendB.map(({ avgScore }) => avgScore)).toContain(10);

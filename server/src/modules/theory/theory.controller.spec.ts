@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TheoryController } from './theory.controller.js';
 import { StartSessionDto } from './dto/start-session.dto.js';
+import { TheoryInsightsService } from './theory-insights.service.js';
+import { TheoryQuestionsService } from './theory-questions.service.js';
 import { TheoryService } from './theory.service.js';
 import { CanActivate, ExecutionContext } from '@nestjs/common';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -35,16 +37,18 @@ describe('TheoryController', () => {
   });
 
   let controller: TheoryController;
+  let questionsService: { getSessionQuestions: ReturnType<typeof vi.fn> };
+  let insightsService: {
+    getSessionHistory: ReturnType<typeof vi.fn>;
+    getWeakAreas: ReturnType<typeof vi.fn>;
+    getScoreTrend: ReturnType<typeof vi.fn>;
+  };
   let theoryService: {
     startSession: ReturnType<typeof vi.fn>;
-    getSessionQuestions: ReturnType<typeof vi.fn>;
     submitAnswer: ReturnType<typeof vi.fn>;
     getAnswerEvaluation: ReturnType<typeof vi.fn>;
     completeSession: ReturnType<typeof vi.fn>;
     getSessionDetail: ReturnType<typeof vi.fn>;
-    getSessionHistory: ReturnType<typeof vi.fn>;
-    getWeakAreas: ReturnType<typeof vi.fn>;
-    getScoreTrend: ReturnType<typeof vi.fn>;
     getStats: ReturnType<typeof vi.fn>;
   };
 
@@ -105,22 +109,28 @@ describe('TheoryController', () => {
   const mockTrend = [{ date: '2026-07-25', avgScore: 8.0 }];
 
   beforeEach(async () => {
+    questionsService = { getSessionQuestions: vi.fn() };
+    insightsService = {
+      getSessionHistory: vi.fn(),
+      getWeakAreas: vi.fn(),
+      getScoreTrend: vi.fn(),
+    };
     theoryService = {
       startSession: vi.fn(),
-      getSessionQuestions: vi.fn(),
       submitAnswer: vi.fn(),
       getAnswerEvaluation: vi.fn(),
       completeSession: vi.fn(),
       getSessionDetail: vi.fn(),
-      getSessionHistory: vi.fn(),
-      getWeakAreas: vi.fn(),
-      getScoreTrend: vi.fn(),
       getStats: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TheoryController],
-      providers: [{ provide: TheoryService, useValue: theoryService }],
+      providers: [
+        { provide: TheoryService, useValue: theoryService },
+        { provide: TheoryQuestionsService, useValue: questionsService },
+        { provide: TheoryInsightsService, useValue: insightsService },
+      ],
     })
       .overrideGuard(ClerkAuthGuard)
       .useClass(MockAuthGuard)
@@ -170,22 +180,26 @@ describe('TheoryController', () => {
 
   describe('getSessionQuestions', () => {
     it('should return questions for a session', async () => {
-      theoryService.getSessionQuestions.mockResolvedValue(mockQuestions);
+      questionsService.getSessionQuestions.mockResolvedValue(mockQuestions);
 
       const result = await controller.getSessionQuestions('session_001', 'user_001', { limit: 5 });
 
       expect(result).toEqual({ message: THEORY_QUESTIONS_FETCHED, data: mockQuestions });
-      expect(theoryService.getSessionQuestions).toHaveBeenCalledWith('session_001', 'user_001', {
+      expect(questionsService.getSessionQuestions).toHaveBeenCalledWith('session_001', 'user_001', {
         limit: 5,
       });
     });
 
     it('should pass sessionId from param', async () => {
-      theoryService.getSessionQuestions.mockResolvedValue(mockQuestions);
+      questionsService.getSessionQuestions.mockResolvedValue(mockQuestions);
 
       await controller.getSessionQuestions('session_999', 'user_001', {});
 
-      expect(theoryService.getSessionQuestions).toHaveBeenCalledWith('session_999', 'user_001', {});
+      expect(questionsService.getSessionQuestions).toHaveBeenCalledWith(
+        'session_999',
+        'user_001',
+        {}
+      );
     });
   });
 
@@ -252,12 +266,12 @@ describe('TheoryController', () => {
 
   describe('getSessionHistory', () => {
     it('should return paginated history', async () => {
-      theoryService.getSessionHistory.mockResolvedValue(mockHistory);
+      insightsService.getSessionHistory.mockResolvedValue(mockHistory);
 
       const result = await controller.getSessionHistory('user_001', { page: 1, limit: 20 });
 
       expect(result).toEqual({ message: THEORY_SESSIONS_FETCHED, data: mockHistory });
-      expect(theoryService.getSessionHistory).toHaveBeenCalledWith('user_001', {
+      expect(insightsService.getSessionHistory).toHaveBeenCalledWith('user_001', {
         page: 1,
         limit: 20,
       });
@@ -266,23 +280,23 @@ describe('TheoryController', () => {
 
   describe('getWeakAreas', () => {
     it('should return weak areas', async () => {
-      theoryService.getWeakAreas.mockResolvedValue(mockWeakAreas);
+      insightsService.getWeakAreas.mockResolvedValue(mockWeakAreas);
 
       const result = await controller.getWeakAreas('user_001');
 
       expect(result).toEqual({ message: THEORY_WEAK_AREAS_FETCHED, data: mockWeakAreas });
-      expect(theoryService.getWeakAreas).toHaveBeenCalledWith('user_001');
+      expect(insightsService.getWeakAreas).toHaveBeenCalledWith('user_001');
     });
   });
 
   describe('getScoreTrend', () => {
     it('should return score trend', async () => {
-      theoryService.getScoreTrend.mockResolvedValue(mockTrend);
+      insightsService.getScoreTrend.mockResolvedValue(mockTrend);
 
       const result = await controller.getScoreTrend('user_001', { limit: 7 });
 
       expect(result).toEqual({ message: THEORY_SCORE_TREND_FETCHED, data: mockTrend });
-      expect(theoryService.getScoreTrend).toHaveBeenCalledWith('user_001', { limit: 7 });
+      expect(insightsService.getScoreTrend).toHaveBeenCalledWith('user_001', { limit: 7 });
     });
   });
 

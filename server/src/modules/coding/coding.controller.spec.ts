@@ -2,6 +2,9 @@ import { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CodingController } from './coding.controller.js';
+import { CodingExecutionRequestService } from './coding-execution-request.service.js';
+import { CodingReviewRequestService } from './coding-review-request.service.js';
+import { CodingStatsService } from './coding-stats.service.js';
 import { CodingService } from './coding.service.js';
 import { ClerkAuthGuard, RolesGuard } from '@/common/index.js';
 import { CODING_STATS_FETCHED } from '@/common/constants/api.constants.js';
@@ -25,6 +28,9 @@ describe('CodingController', () => {
 
   let controller: CodingController;
   let codingService: Record<string, ReturnType<typeof vi.fn>>;
+  let executionRequests: Record<string, ReturnType<typeof vi.fn>>;
+  let reviewRequests: Record<string, ReturnType<typeof vi.fn>>;
+  let statsService: Record<string, ReturnType<typeof vi.fn>>;
 
   const problem = { id: 'problem_001', slug: 'two-sum' };
   const session = { id: 'session_001', userId: 'user_001', status: 'in_progress' };
@@ -41,19 +47,22 @@ describe('CodingController', () => {
       listProblems: vi.fn(),
       getProblem: vi.fn(),
       startSession: vi.fn(),
-      runCode: vi.fn(),
-      submitSolution: vi.fn(),
-      getExecution: vi.fn(),
-      requestCodeReview: vi.fn(),
       getSessionDetail: vi.fn(),
       completeSession: vi.fn(),
       getSessionHistory: vi.fn(),
-      getStats: vi.fn(),
     };
+    executionRequests = { runCode: vi.fn(), submitSolution: vi.fn(), getExecution: vi.fn() };
+    reviewRequests = { requestCodeReview: vi.fn() };
+    statsService = { getStats: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CodingController],
-      providers: [{ provide: CodingService, useValue: codingService }],
+      providers: [
+        { provide: CodingService, useValue: codingService },
+        { provide: CodingExecutionRequestService, useValue: executionRequests },
+        { provide: CodingReviewRequestService, useValue: reviewRequests },
+        { provide: CodingStatsService, useValue: statsService },
+      ],
     })
       .overrideGuard(ClerkAuthGuard)
       .useClass(MockAuthGuard)
@@ -87,13 +96,13 @@ describe('CodingController', () => {
       dailyReviews: { used: 1, limit: 3 },
       streakDays: 3,
     };
-    codingService.getStats.mockResolvedValue(stats);
+    statsService.getStats.mockResolvedValue(stats);
 
     await expect(controller.getStats('user_001', false)).resolves.toEqual({
       message: expect.any(String),
       data: stats,
     });
-    expect(codingService.getStats).toHaveBeenCalledWith('user_001', false);
+    expect(statsService.getStats).toHaveBeenCalledWith('user_001', false);
   });
 
   it('documents the coding stats response in Swagger', () => {
@@ -150,8 +159,8 @@ describe('CodingController', () => {
   });
 
   it('passes session and authenticated user IDs to run and submit', async () => {
-    codingService.runCode.mockResolvedValue(execution);
-    codingService.submitSolution.mockResolvedValue({ ...execution, operation: 'submit' });
+    executionRequests.runCode.mockResolvedValue(execution);
+    executionRequests.submitSolution.mockResolvedValue({ ...execution, operation: 'submit' });
     const dto = {
       problemId: 'problem_001',
       language: 'javascript',
@@ -172,13 +181,13 @@ describe('CodingController', () => {
       message: expect.any(String),
       data: { ...execution, operation: 'submit' },
     });
-    expect(codingService.runCode).toHaveBeenCalledWith(
+    expect(executionRequests.runCode).toHaveBeenCalledWith(
       'session_001',
       'user_001',
       dto,
       'request_001'
     );
-    expect(codingService.submitSolution).toHaveBeenCalledWith(
+    expect(executionRequests.submitSolution).toHaveBeenCalledWith(
       'session_001',
       'user_001',
       dto,
@@ -188,12 +197,12 @@ describe('CodingController', () => {
   });
 
   it('looks up an execution using its session, execution, and authenticated user IDs', async () => {
-    codingService.getExecution.mockResolvedValue(execution);
+    executionRequests.getExecution.mockResolvedValue(execution);
 
     await expect(
       controller.getExecution('session_001', 'execution_001', 'user_001')
     ).resolves.toEqual({ message: expect.any(String), data: execution });
-    expect(codingService.getExecution).toHaveBeenCalledWith(
+    expect(executionRequests.getExecution).toHaveBeenCalledWith(
       'session_001',
       'execution_001',
       'user_001'
@@ -202,12 +211,12 @@ describe('CodingController', () => {
 
   it('requests a code review using the authenticated user ID', async () => {
     const review = { id: 'answer_001', status: 'queued' };
-    codingService.requestCodeReview.mockResolvedValue(review);
+    reviewRequests.requestCodeReview.mockResolvedValue(review);
 
     await expect(
       controller.requestCodeReview('session_001', 'execution_001', 'user_001', true)
     ).resolves.toEqual({ message: expect.any(String), data: review });
-    expect(codingService.requestCodeReview).toHaveBeenCalledWith(
+    expect(reviewRequests.requestCodeReview).toHaveBeenCalledWith(
       'session_001',
       'execution_001',
       'user_001',
@@ -240,7 +249,7 @@ describe('CodingController', () => {
 
   it('forwards service exceptions so Nest can map the documented HTTP status', async () => {
     const error = new Error('service unavailable');
-    codingService.runCode.mockRejectedValue(error);
+    executionRequests.runCode.mockRejectedValue(error);
 
     await expect(
       controller.runCode(

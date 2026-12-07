@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CodingService } from '../../src/modules/coding/coding.service.js';
+import { CodingExecutionRequestService } from '../../src/modules/coding/coding-execution-request.service.js';
 import { CodingExecutionService } from '../../src/modules/coding/coding-execution.service.js';
 import type { ICodingExecutionJobData } from '../../src/modules/coding/coding-execution.types.js';
 import type { TCodingExecutionResult } from '../../src/modules/coding/coding-execution.types.js';
@@ -17,6 +18,7 @@ type TDatabase = Awaited<ReturnType<typeof connectIsolationTestDatabases>>;
 describe('PostgreSQL coding data isolation', () => {
   let database: TDatabase | undefined;
   let service: CodingService;
+  let executionRequests: CodingExecutionRequestService;
   let executionService: CodingExecutionService;
   let userA: string;
   let userB: string;
@@ -42,7 +44,8 @@ describe('PostgreSQL coding data isolation', () => {
       enqueue: async () => {},
     };
     const logger = createIntegrationLogger();
-    service = new CodingService(
+    service = new CodingService(database.postgresProvider, logger as never);
+    executionRequests = new CodingExecutionRequestService(
       database.mongo,
       database.postgresProvider,
       {} as never,
@@ -233,16 +236,18 @@ describe('PostgreSQL coding data isolation', () => {
   });
 
   it('scopes execution reads by execution, session, and owner', async () => {
-    await expect(service.getExecution(sessionA.id, executionA.id, userA)).resolves.toMatchObject({
+    await expect(
+      executionRequests.getExecution(sessionA.id, executionA.id, userA)
+    ).resolves.toMatchObject({
       id: executionA.id,
       sessionId: sessionA.id,
     });
-    await expect(service.getExecution(sessionA.id, executionB.id, userA)).rejects.toBeInstanceOf(
-      NotFoundException
-    );
-    await expect(service.getExecution(sessionB.id, executionB.id, userA)).rejects.toBeInstanceOf(
-      NotFoundException
-    );
+    await expect(
+      executionRequests.getExecution(sessionA.id, executionB.id, userA)
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      executionRequests.getExecution(sessionB.id, executionB.id, userA)
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('isolates question exposure history and rotation locks by learner', async () => {
@@ -317,10 +322,10 @@ describe('PostgreSQL coding data isolation', () => {
     };
 
     await expect(
-      service.runCode(sessionB.id, userA, dto, 'foreign-session-run')
+      executionRequests.runCode(sessionB.id, userA, dto, 'foreign-session-run')
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
-      service.submitSolution(sessionB.id, userA, dto, 'foreign-session-submit')
+      executionRequests.submitSolution(sessionB.id, userA, dto, 'foreign-session-submit')
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
