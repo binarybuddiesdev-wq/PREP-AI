@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import {
@@ -121,14 +121,10 @@ export const PracticePage = () => {
     ? (theoryStatsQuery.data?.localTestMode?.maxQuestionsPerSession ?? planQuestionLimit)
     : planQuestionLimit;
   const isSupportedSessionLength = [5, 10, 15, 20].includes(preferredSessionLength as number);
-  const totalQuestions = Math.min(
-    isLocalTestMode
-      ? testQuestionCount
-      : isSupportedSessionLength
-        ? (preferredSessionLength as number)
-        : planQuestionLimit,
-    maxQuestionsPerSession
-  );
+  let requestedQuestions: number = planQuestionLimit;
+  if (isLocalTestMode) requestedQuestions = testQuestionCount;
+  else if (isSupportedSessionLength) requestedQuestions = preferredSessionLength as number;
+  const totalQuestions = Math.min(requestedQuestions, maxQuestionsPerSession);
 
   const createSessionBody = (): IStartTheorySessionBody => ({
     ...(mode === 'topic' ? { topicId } : {}),
@@ -235,6 +231,11 @@ export const PracticePage = () => {
       );
     }
 
+    let completionRetryLabel = 'Retry session completion';
+    if (practice.isRestarting) completionRetryLabel = 'Starting again…';
+    else if (practice.isCompleting) completionRetryLabel = 'Completing…';
+    else if (practice.canRetryRestart) completionRetryLabel = 'Retry same-topic restart';
+
     if (practice.phase === 'complete') {
       return (
         <main className="mx-auto w-full max-w-3xl">
@@ -263,55 +264,62 @@ export const PracticePage = () => {
 
     if (!practice.activeQuestion) return null;
 
+    let activePanel: ReactNode;
+    if (practice.phase === 'submitted' && practice.evaluation) {
+      activePanel = (
+        <TheoryFeedback
+          answer={practice.evaluation}
+          evaluationError={
+            practice.evaluationQuery.isError ? practice.evaluationQuery.error.message : null
+          }
+          isRefreshing={practice.evaluationQuery.isFetching}
+          isEnding={practice.isEnding}
+          isCompleting={practice.isCompleting}
+          isRestarting={practice.isRestarting}
+          canContinue={practice.canContinue}
+          onRetryEvaluation={() => void practice.evaluationQuery.refetch()}
+          onContinue={practice.continueAfterSubmit}
+          onPracticeSameTopic={handlePracticeSameTopic}
+          onEnd={() => void practice.end()}
+        />
+      );
+    } else if (practice.phase === 'submitted') {
+      activePanel = (
+        <aside
+          role="status"
+          className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 text-sm text-[var(--dim)] sm:p-8"
+        >
+          Evaluation is being prepared.
+        </aside>
+      );
+    } else {
+      activePanel = (
+        <TheoryQuestionCard
+          question={practice.activeQuestion}
+          currentQuestion={practice.progress.current}
+          totalQuestions={practice.progress.total}
+          elapsedSeconds={practice.elapsedSeconds}
+          timeLimitSeconds={timeLimitSeconds}
+          answerDraft={practice.answerDraft}
+          isSubmitting={practice.isSubmitting}
+          isAnswerFrozen={practice.isAnswerFrozen}
+          submitError={practice.submitError}
+          submitted={false}
+          onAnswerChange={practice.setAnswerDraft}
+          onSubmit={() => void practice.submit()}
+          onSkip={practice.skip}
+          onEnd={practice.end}
+        />
+      );
+    }
+
     return (
       <main className="mx-auto w-full pt-1">
         <h1 className="mb-4 mt-0 text-[1.35rem] font-bold text-[var(--text-h)]">
           Practice Session
         </h1>
         <div className="grid gap-5 min-[1025px]:grid-cols-[minmax(0,1fr)_320px]">
-          {practice.phase === 'submitted' ? (
-            practice.evaluation ? (
-              <TheoryFeedback
-                answer={practice.evaluation}
-                evaluationError={
-                  practice.evaluationQuery.isError ? practice.evaluationQuery.error.message : null
-                }
-                isRefreshing={practice.evaluationQuery.isFetching}
-                isEnding={practice.isEnding}
-                isCompleting={practice.isCompleting}
-                isRestarting={practice.isRestarting}
-                canContinue={practice.canContinue}
-                onRetryEvaluation={() => void practice.evaluationQuery.refetch()}
-                onContinue={practice.continueAfterSubmit}
-                onPracticeSameTopic={handlePracticeSameTopic}
-                onEnd={() => void practice.end()}
-              />
-            ) : (
-              <aside
-                role="status"
-                className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 text-sm text-[var(--dim)] sm:p-8"
-              >
-                Evaluation is being prepared.
-              </aside>
-            )
-          ) : (
-            <TheoryQuestionCard
-              question={practice.activeQuestion}
-              currentQuestion={practice.progress.current}
-              totalQuestions={practice.progress.total}
-              elapsedSeconds={practice.elapsedSeconds}
-              timeLimitSeconds={timeLimitSeconds}
-              answerDraft={practice.answerDraft}
-              isSubmitting={practice.isSubmitting}
-              isAnswerFrozen={practice.isAnswerFrozen}
-              submitError={practice.submitError}
-              submitted={false}
-              onAnswerChange={practice.setAnswerDraft}
-              onSubmit={() => void practice.submit()}
-              onSkip={practice.skip}
-              onEnd={practice.end}
-            />
-          )}
+          {activePanel}
           <div aria-hidden="true" className="hidden min-[1025px]:block" />
         </div>
         {practice.completionError ? (
@@ -328,18 +336,19 @@ export const PracticePage = () => {
               }
               className="mt-2 min-h-9 rounded-lg border border-[var(--border2)] px-3 text-sm text-[var(--text)] transition hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
             >
-              {practice.isRestarting
-                ? 'Starting again…'
-                : practice.isCompleting
-                  ? 'Completing…'
-                  : practice.canRetryRestart
-                    ? 'Retry same-topic restart'
-                    : 'Retry session completion'}
+              {completionRetryLabel}
             </button>
           </div>
         ) : null}
       </main>
     );
+  }
+
+  let dailySessionsError: string | null = null;
+  if (isTheoryStatsAuthExpired) {
+    dailySessionsError = 'Your session has expired. Refresh the page and sign in again.';
+  } else if (theoryStatsQuery.isError) {
+    dailySessionsError = theoryStatsQuery.error?.message ?? 'Practice usage could not be loaded.';
   }
 
   return (
@@ -383,13 +392,7 @@ export const PracticePage = () => {
         dailySessions={theoryStatsQuery.data?.dailySessions ?? null}
         isDailySessionsLoading={theoryStatsQuery.isPending}
         isDailySessionsFetching={theoryStatsQuery.isFetching}
-        dailySessionsError={
-          theoryStatsQuery.isError
-            ? isTheoryStatsAuthExpired
-              ? 'Your session has expired. Refresh the page and sign in again.'
-              : (theoryStatsQuery.error?.message ?? 'Practice usage could not be loaded.')
-            : null
-        }
+        dailySessionsError={dailySessionsError}
         onRetryDailySessions={
           isTheoryStatsAuthExpired ? null : () => void theoryStatsQuery.refetch()
         }

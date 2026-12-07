@@ -21,7 +21,7 @@ import {
   useCodingSessionCommand,
   useCodingStatsReader,
 } from '@/logic';
-import { createIdempotencyKey, getApiErrorMessage } from '@/utils';
+import { codingStatsErrorMessage, createIdempotencyKey, getApiErrorMessage } from '@/utils';
 import type { ICodingExecutionAttempt } from './CodingProblemPage.types';
 
 export const CodingProblemPage = () => {
@@ -127,12 +127,7 @@ const CodingProblemWorkspacePage = (props: { problem: ICodingProblem; onBack: ()
   const executionQuery = useCodingExecutionReader(sessionId, executionId);
   const statsQuery = useCodingStatsReader();
   const code = codeByLanguage[language] ?? starterCode(problem, language);
-  const statsErrorDetail = statsQuery.error instanceof Error ? statsQuery.error.message.trim() : '';
-  const statsErrorMessage = statsQuery.isError
-    ? statsErrorDetail
-      ? `Coding stats could not be loaded: ${statsErrorDetail}`
-      : 'Coding stats could not be loaded.'
-    : null;
+  const statsErrorMessage = codingStatsErrorMessage(statsQuery.isError, statsQuery.error);
 
   const executeAttempt = async (attempt: ICodingExecutionAttempt) => {
     if (actionInProgress.current) return;

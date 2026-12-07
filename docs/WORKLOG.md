@@ -1515,3 +1515,30 @@ session`, then passed after the label correction. TheoryFeedback passes
   `Dialog` for the fullscreen editor (visual change, needs a look in the browser),
   the `Link` import rule for components, Tailwind arbitrary-value tokens, and the
   OpenAPI-generated UI types decision (needs an ADR).
+
+## 2026-12-07 - Prototype parity pass and standards cleanup
+
+- Compared `prepai-ui.html` with `ui/` and ported what the app was missing:
+  per-question countdown from the "Timer per Question" preference, auto-advance
+  3 seconds after feedback, a Timer detail on the start card, a role badge and
+  an Upgrade to Premium card in the sidebar, and "+ New Session" on every page
+  except Practice. Removed the "Show hints after skip" switch because the API
+  returns no hints. Deliberately not ported: invented landing metrics (tests
+  forbid them), the prototype's fake payment flow, its dev role dropdown and
+  fake AI-model status.
+- Enabled `no-nested-ternary` (root config for `server/` and `scripts/`, UI
+  config for `core`, `utils`, `service`, `data`, `logic`, `pages`, `app`; tests
+  exempt) and rewrote the offending sites. Added `codingStatsErrorMessage` to
+  `utils`.
+- Removed the dead duplicate `playwright.config.js`, forced LF checkouts in
+  `.gitattributes`, moved `Decisions/` and `concepts/` under `docs/`, added
+  `docs/README.md`, and repaired double-encoded dashes in three docs.
+- Verification: root lint and format check, server type-check and 339 targeted
+  specs, UI lint, type-check and 772 tests pass.
+- Still open (not done in this pass): about 80 nested ternaries in
+  `ui/src/components/**` (JSX loading/error/empty chains; extract state-view
+  components, then enable the rule there), splitting `coding.service.ts` (855
+  lines) and `theory.service.ts` (736), a reducer or state machine for
+  `useTheoryPracticeSession`, grouping the ~35 `PracticeSetup` props, a shared
+  API fake to replace per-test `@/logic` mocks, and OpenAPI-generated types
+  (needs an ADR).

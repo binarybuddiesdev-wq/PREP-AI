@@ -17,6 +17,20 @@ import { isPdfQuestionGenerationPending } from './pdfQuestionGeneration';
 export type TheoryPracticePhase =
   'setup' | 'loading' | 'error' | 'question' | 'submitted' | 'empty' | 'complete';
 
+const resolvePracticePhase = (input: {
+  hasSession: boolean;
+  isLoading: boolean;
+  isError: boolean;
+  hasQuestions: boolean;
+  view: 'question' | 'submitted' | 'complete';
+}): TheoryPracticePhase => {
+  if (!input.hasSession) return 'setup';
+  if (input.isLoading) return 'loading';
+  if (input.isError) return 'error';
+  if (!input.hasQuestions) return input.view === 'complete' ? 'complete' : 'empty';
+  return input.view;
+};
+
 export const useTheoryPracticeSession = () => {
   const startCommand = useTheorySessionCommand();
   const answerCommand = useTheoryAnswerCommand();
@@ -60,17 +74,13 @@ export const useTheoryPracticeSession = () => {
   const activeQuestion =
     view === 'complete' || questionsQuery.isError ? null : (questions[questionIndex] ?? null);
 
-  const phase: TheoryPracticePhase = !session
-    ? 'setup'
-    : questionsQuery.isPending || pdfQuestionsPending
-      ? 'loading'
-      : questionsQuery.isError
-        ? 'error'
-        : questions.length === 0
-          ? view === 'complete'
-            ? 'complete'
-            : 'empty'
-          : view;
+  const phase = resolvePracticePhase({
+    hasSession: Boolean(session),
+    isLoading: questionsQuery.isPending || pdfQuestionsPending,
+    isError: questionsQuery.isError,
+    hasQuestions: questions.length > 0,
+    view,
+  });
 
   useEffect(() => {
     if (phase !== 'question' || !activeQuestion) return;

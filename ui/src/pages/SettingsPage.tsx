@@ -192,6 +192,18 @@ export const SettingsPage = () => {
 
   const planErrorMessage = (error: Error | null, fallback: string) =>
     error?.message.trim() || fallback;
+  let usageErrorMessage: string | null = null;
+  if (theoryStatsQuery.isError) {
+    usageErrorMessage = planErrorMessage(
+      theoryStatsQuery.error,
+      'Practice usage could not be loaded.'
+    );
+  } else if (codingStatsQuery.isError) {
+    usageErrorMessage = planErrorMessage(
+      codingStatsQuery.error,
+      'Coding usage could not be loaded.'
+    );
+  }
   const planPanel = (
     <SettingsPlanPanel
       role={userQuery.data.role}
@@ -205,11 +217,7 @@ export const SettingsPage = () => {
         theoryStats: theoryStatsQuery.data ?? null,
         codingStats: codingStatsQuery.data ?? null,
         isLoading: theoryStatsQuery.isPending || codingStatsQuery.isPending,
-        errorMessage: theoryStatsQuery.isError
-          ? planErrorMessage(theoryStatsQuery.error, 'Practice usage could not be loaded.')
-          : codingStatsQuery.isError
-            ? planErrorMessage(codingStatsQuery.error, 'Coding usage could not be loaded.')
-            : null,
+        errorMessage: usageErrorMessage,
         onRetry: () => {
           if (theoryStatsQuery.isError) void theoryStatsQuery.refetch();
           if (codingStatsQuery.isError) void codingStatsQuery.refetch();

@@ -88,6 +88,11 @@ export const SettingsDocumentsPage = () => {
     );
   };
 
+  const actionFailure = reindexCommand.error ?? deleteCommand.error;
+  const actionError = actionFailure
+    ? getApiErrorMessage(actionFailure, 'update your documents')
+    : null;
+
   return (
     <div className="space-y-5">
       <nav
@@ -120,13 +125,7 @@ export const SettingsDocumentsPage = () => {
         reindexingId={reindexCommand.isPending ? (reindexCommand.variables?.pdfId ?? null) : null}
         deletingId={deleteCommand.isPending ? (deleteCommand.variables?.pdfId ?? null) : null}
         confirmingDeleteId={confirmingDeleteId}
-        actionError={
-          reindexCommand.error
-            ? getApiErrorMessage(reindexCommand.error, 'update your documents')
-            : deleteCommand.error
-              ? getApiErrorMessage(deleteCommand.error, 'update your documents')
-              : null
-        }
+        actionError={actionError}
         onFilesSelected={(file) => void onFilesSelected(file)}
         onUpload={() => runUpload(uploadAttempt)}
         onRetryUpload={() => runUpload(uploadAttempt)}

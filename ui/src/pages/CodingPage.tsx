@@ -6,6 +6,7 @@ import { LoadingScreen, QueryErrorState } from '@/components/layout';
 import type { CodingDifficulty } from '@/core';
 import { codingProblemPath } from '@/core';
 import { useCodingProblemsReader, useCodingStatsReader } from '@/logic';
+import { codingStatsErrorMessage } from '@/utils';
 
 export const CodingPage = () => {
   const navigate = useNavigate();
@@ -13,12 +14,7 @@ export const CodingPage = () => {
   const statsQuery = useCodingStatsReader();
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const [selectedDifficulty, setSelectedDifficulty] = useState<CodingDifficulty | null>(null);
-  const statsErrorDetail = statsQuery.error instanceof Error ? statsQuery.error.message.trim() : '';
-  const statsErrorMessage = statsQuery.isError
-    ? statsErrorDetail
-      ? `Coding stats could not be loaded: ${statsErrorDetail}`
-      : 'Coding stats could not be loaded.'
-    : null;
+  const statsErrorMessage = codingStatsErrorMessage(statsQuery.isError, statsQuery.error);
 
   if (problemsQuery.isPending && !problemsQuery.data) {
     return <LoadingScreen label="Loading coding problems..." layout="embedded" />;

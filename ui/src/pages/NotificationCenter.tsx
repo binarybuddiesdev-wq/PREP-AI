@@ -44,6 +44,12 @@ export const NotificationCenter = ({ theme }: INotificationCenterProps) => {
     navigate(href);
   };
 
+  let pendingNotificationId: string | null = null;
+  if (commands.markRead.isPending) pendingNotificationId = commands.markRead.variables;
+  else if (commands.deleteNotification.isPending) {
+    pendingNotificationId = commands.deleteNotification.variables;
+  }
+
   return (
     <NotificationPopover
       isOpen={isOpen}
@@ -57,13 +63,7 @@ export const NotificationCenter = ({ theme }: INotificationCenterProps) => {
       isLoading={inbox.isPending}
       isLoadingMore={inbox.isFetchingNextPage}
       hasMore={Boolean(inbox.hasNextPage)}
-      pendingNotificationId={
-        commands.markRead.isPending
-          ? commands.markRead.variables
-          : commands.deleteNotification.isPending
-            ? commands.deleteNotification.variables
-            : null
-      }
+      pendingNotificationId={pendingNotificationId}
       isMarkingAllRead={commands.markAllRead.isPending}
       theme={theme}
       onRetry={() => void inbox.refetch()}

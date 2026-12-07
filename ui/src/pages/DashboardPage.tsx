@@ -24,6 +24,19 @@ const toPanelStatus = <TData,>(query: UseQueryResult<TData, Error>): IDashboardP
   onRetry: () => void query.refetch(),
 });
 
+const profileErrorDescription = (status: number | undefined, message: string): string => {
+  if (status === 503) return message;
+  if (status === 500) {
+    return 'The server returned an internal error while loading your profile. Try again shortly.';
+  }
+  return 'Your dashboard is available, but profile details could not be loaded. Check the API connection and try again.';
+};
+
+const profileErrorDetails = (status: number | undefined, error: Error): string => {
+  if (!status) return `Network error: ${error.message}`;
+  return status === 503 ? `HTTP ${status}` : `HTTP ${status}: ${error.message}`;
+};
+
 export const DashboardPage = () => {
   const navigate = useNavigate();
   const { isLoaded, user } = useSessionReader();
@@ -57,22 +70,8 @@ export const DashboardPage = () => {
           <main className="mx-auto w-full max-w-3xl">
             <QueryErrorState
               title="Couldn't load your profile"
-              description={
-                profileErrorStatus === 503
-                  ? userQuery.error.message
-                  : profileErrorStatus === 500
-                    ? 'The server returned an internal error while loading your profile. Try again shortly.'
-                    : 'Your dashboard is available, but profile details could not be loaded. Check the API connection and try again.'
-              }
-              details={
-                userQuery.error
-                  ? profileErrorStatus
-                    ? profileErrorStatus === 503
-                      ? `HTTP ${profileErrorStatus}`
-                      : `HTTP ${profileErrorStatus}: ${userQuery.error.message}`
-                    : `Network error: ${userQuery.error.message}`
-                  : undefined
-              }
+              description={profileErrorDescription(profileErrorStatus, userQuery.error.message)}
+              details={profileErrorDetails(profileErrorStatus, userQuery.error)}
               onRetry={() => void userQuery.refetch()}
               isRetrying={userQuery.isFetching}
             />

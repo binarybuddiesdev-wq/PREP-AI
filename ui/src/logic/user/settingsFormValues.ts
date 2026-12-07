@@ -6,6 +6,19 @@ import {
 } from '@/core';
 import { getOnboardingState } from './onboardingSettings';
 
+type PrimitiveTypeName = 'boolean' | 'string';
+type PrimitiveByName<T extends PrimitiveTypeName> = T extends 'boolean' ? boolean : string;
+
+/** Returns the first candidate of the requested primitive type, else the fallback. */
+const firstOfType = <T extends PrimitiveTypeName>(
+  typeName: T,
+  fallback: PrimitiveByName<T>,
+  ...candidates: unknown[]
+): PrimitiveByName<T> => {
+  const match = candidates.find((candidate) => typeof candidate === typeName);
+  return (match as PrimitiveByName<T> | undefined) ?? fallback;
+};
+
 const getBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 export const DEFAULT_SETTINGS_FORM_VALUES: ISettingsFormValues = {
@@ -59,24 +72,24 @@ export const getSettingsFormValues = (
       typeof settings?.preferences?.autoAdvance === 'boolean'
         ? settings.preferences.autoAdvance
         : DEFAULT_SETTINGS_FORM_VALUES.autoAdvance,
-    dailyReminder:
-      typeof settings?.dailyReminderEnabled === 'boolean'
-        ? settings.dailyReminderEnabled
-        : typeof notifications?.dailyReminder === 'boolean'
-          ? notifications.dailyReminder
-          : DEFAULT_SETTINGS_FORM_VALUES.dailyReminder,
-    dailyReminderTime:
-      typeof settings?.dailyReminderTime === 'string'
-        ? settings.dailyReminderTime
-        : typeof notifications?.dailyReminderTime === 'string'
-          ? notifications.dailyReminderTime
-          : DEFAULT_SETTINGS_FORM_VALUES.dailyReminderTime,
-    timezone:
-      typeof settings?.timezone === 'string'
-        ? settings.timezone
-        : typeof notifications?.timezone === 'string'
-          ? notifications.timezone
-          : DEFAULT_SETTINGS_FORM_VALUES.timezone,
+    dailyReminder: firstOfType(
+      'boolean',
+      DEFAULT_SETTINGS_FORM_VALUES.dailyReminder,
+      settings?.dailyReminderEnabled,
+      notifications?.dailyReminder
+    ),
+    dailyReminderTime: firstOfType(
+      'string',
+      DEFAULT_SETTINGS_FORM_VALUES.dailyReminderTime,
+      settings?.dailyReminderTime,
+      notifications?.dailyReminderTime
+    ),
+    timezone: firstOfType(
+      'string',
+      DEFAULT_SETTINGS_FORM_VALUES.timezone,
+      settings?.timezone,
+      notifications?.timezone
+    ),
     weeklyProgressReport:
       typeof notifications?.weeklyProgressReport === 'boolean'
         ? notifications.weeklyProgressReport

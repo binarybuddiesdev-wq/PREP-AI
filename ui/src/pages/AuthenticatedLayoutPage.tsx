@@ -16,7 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Suspense, useState } from 'react';
-import { matchRoutes, Outlet, useLocation, useNavigate } from 'react-router';
+import { matchRoutes, Outlet, useLocation, useNavigate, type Location } from 'react-router';
 
 import {
   AppShell,
@@ -56,6 +56,38 @@ const NAVIGATION: IAppShellNavigationGroup[] = [
   },
 ];
 
+const PAGE_TITLES: Record<AppShellRoute, string> = {
+  [ROUTES.dashboard]: 'Dashboard',
+  [ROUTES.practice]: 'Practice',
+  [ROUTES.history]: 'History',
+  [ROUTES.settings]: 'Settings',
+  [ROUTES.library]: 'Library',
+  [ROUTES.coding]: 'Coding',
+};
+
+const resolveActiveRoute = (location: Location): AppShellRoute => {
+  const isHistoryOrCoding = matchRoutes(
+    [
+      { path: ROUTES.historySessionDetail },
+      { path: ROUTES.history },
+      { path: ROUTES.codingProblem },
+      { path: ROUTES.coding },
+    ],
+    location
+  );
+  if (isHistoryOrCoding) {
+    return location.pathname.toLowerCase().startsWith(ROUTES.coding)
+      ? ROUTES.coding
+      : ROUTES.history;
+  }
+  if (matchRoutes([{ path: ROUTES.settings }, { path: ROUTES.settingsDocuments }], location)) {
+    return ROUTES.settings;
+  }
+  if (matchRoutes([{ path: ROUTES.library }], location)) return ROUTES.library;
+  if (matchRoutes([{ path: ROUTES.practice }], location)) return ROUTES.practice;
+  return ROUTES.dashboard;
+};
+
 export const AuthenticatedLayoutPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -67,37 +99,8 @@ export const AuthenticatedLayoutPage = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const search = useGlobalSearch(searchQuery, isSearchOpen);
-  const activeRoute: AppShellRoute = matchRoutes(
-    [
-      { path: ROUTES.historySessionDetail },
-      { path: ROUTES.history },
-      { path: ROUTES.codingProblem },
-      { path: ROUTES.coding },
-    ],
-    location
-  )
-    ? location.pathname.toLowerCase().startsWith(ROUTES.coding)
-      ? ROUTES.coding
-      : ROUTES.history
-    : matchRoutes([{ path: ROUTES.settings }, { path: ROUTES.settingsDocuments }], location)
-      ? ROUTES.settings
-      : matchRoutes([{ path: ROUTES.library }], location)
-        ? ROUTES.library
-        : matchRoutes([{ path: ROUTES.practice }], location)
-          ? ROUTES.practice
-          : ROUTES.dashboard;
-  const pageTitle =
-    activeRoute === ROUTES.coding
-      ? 'Coding'
-      : activeRoute === ROUTES.history
-        ? 'History'
-        : activeRoute === ROUTES.settings
-          ? 'Settings'
-          : activeRoute === ROUTES.practice
-            ? 'Practice'
-            : activeRoute === ROUTES.library
-              ? 'Library'
-              : 'Dashboard';
+  const activeRoute = resolveActiveRoute(location);
+  const pageTitle = PAGE_TITLES[activeRoute];
   const userName = user?.firstName ?? user?.email ?? 'Account';
 
   const selectSearchResult = (result: IGlobalSearchResult) => {
