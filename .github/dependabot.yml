@@ -1,0 +1,56 @@
+version: 2
+# Each package has its own lockfile (see CLAUDE.md), so each gets its own entry.
+# Dependency bumps follow the server-upgrade-packages / ui-upgrade-packages
+# skills: Dependabot opens the PR, a human approves breaking changes.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: 'chore(deps)' }
+    groups:
+      tooling:
+        patterns:
+          [
+            'eslint*',
+            '@eslint/*',
+            'prettier*',
+            '@commitlint/*',
+            'husky',
+            'lint-staged',
+            'release-it*',
+          ]
+  - package-ecosystem: npm
+    directory: /server
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: 'chore(deps)' }
+    groups:
+      nestjs:
+        patterns: ['@nestjs/*']
+      prisma:
+        patterns: ['prisma', '@prisma/*']
+      opentelemetry:
+        patterns: ['@opentelemetry/*']
+  - package-ecosystem: npm
+    directory: /ui
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: 'chore(deps)' }
+    groups:
+      react:
+        patterns: ['react', 'react-dom', '@types/react*']
+      tanstack:
+        patterns: ['@tanstack/*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    commit-message: { prefix: 'chore(ci)' }
+  - package-ecosystem: docker
+    directory: /server
+    schedule: { interval: weekly }
+    commit-message: { prefix: 'chore(deps)' }
+  - package-ecosystem: docker
+    directory: /ui
+    schedule: { interval: weekly }
+    commit-message: { prefix: 'chore(deps)' }
