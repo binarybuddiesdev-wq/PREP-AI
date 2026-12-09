@@ -2,3 +2,11 @@ allowBuilds:
   # postinstall only prints Clerk's telemetry notice and writes a notice-state file in the
   # user's config folder. The app does not need it, so the script stays blocked.
   '@clerk/shared': false
+# Pins for transitive dependencies. These must match the `overrides` block in
+# pnpm-lock.yaml, or `pnpm install --frozen-lockfile` fails with
+# ERR_PNPM_LOCKFILE_CONFIG_MISMATCH (CI and the UI image build both use it).
+overrides:
+  fastify: 5.12.7
+  lodash: 4.18.0
+  tmp: 0.2.6
+  basic-ftp: 6.2.1
