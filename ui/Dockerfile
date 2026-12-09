@@ -27,7 +27,7 @@ RUN printf 'VITE_API_BASE_URL=%s\nVITE_CLERK_PUBLISHABLE_KEY=%s\n' \
   "$VITE_API_BASE_URL" "$VITE_CLERK_PUBLISHABLE_KEY" > /app/.env \
   && pnpm build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/ui/dist /usr/share/nginx/html
 EXPOSE 8080
