@@ -1605,3 +1605,10 @@ session`, then passed after the label correction. TheoryFeedback passes
   PostgreSQL (still `db push`), restore drill, live Razorpay/Resend checks,
   production code-execution isolation, alert routing, OpenAPI-generated UI
   types.
+- Follow-up, same day: fixed the UI lockfile mismatch by declaring the lockfile's
+  four `overrides` (fastify, lodash, tmp, basic-ftp) in `ui/pnpm-workspace.yaml`.
+  The lockfile is unchanged, so no resolved version moved, and
+  `pnpm install --frozen-lockfile` passes. The UI image now builds with the
+  unmodified Dockerfile. `pnpm build:viewer:check` fails locally on this Windows
+  checkout only because of CRLF in the working copy; regenerating produces no
+  content diff.

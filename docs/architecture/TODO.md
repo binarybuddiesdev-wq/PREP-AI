@@ -168,8 +168,10 @@ credentials and customer data out of committed evidence.
 - [x] Container images for the API/worker and web UI, built in CI and pushed to
       GHCR ([ADR-0015](../adr/0015-container-images-and-cd.md)); Dependabot and
       CodeQL enabled.
-- [ ] Reconcile `ui/pnpm-lock.yaml` with `ui/pnpm-workspace.yaml` (overrides
-      mismatch fails `--frozen-lockfile`), then confirm the `cd` workflow is green.
+- [x] Reconciled `ui/pnpm-lock.yaml` with `ui/pnpm-workspace.yaml` (the four
+      overrides are declared again, lockfile unchanged); the UI image builds with
+      `--frozen-lockfile`.
+- [ ] Confirm the `cd` and `ci` workflows are green on GitHub.
 - [ ] Choose a host, then add the deploy step, schema/RLS ordering and rollback
       to the [deployment runbook](../runbooks/deployment.md); move PostgreSQL
       from `db push` to versioned migrations.
