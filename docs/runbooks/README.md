@@ -14,6 +14,7 @@ providers are selected and verified.
 | Redis               | [redis.md](redis.md)                         |
 | Piston local runner | [piston.md](piston.md)                       |
 | Disaster recovery   | [disaster-recovery.md](disaster-recovery.md) |
+| Deployment          | [deployment.md](deployment.md)               |
 
 The [STRIDE threat model](../architecture/threat-model.md) records cross-service
 risks and remaining production controls.

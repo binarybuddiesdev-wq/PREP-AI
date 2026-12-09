@@ -1572,3 +1572,36 @@ session`, then passed after the label correction. TheoryFeedback passes
   OpenAPI-generated UI types (needs an ADR and approval first), and the root
   `routes/` vs `docs/routes/` layout (`coding-api-spec.md` and
   `theory-api-spec.md` exist in both, so merging needs a content decision).
+
+## 2026-12-09 - Container images, CD, scanning and load tests
+
+- Answered "what makes this a real-world architecture": most design is written
+  down but not proven in an environment, so the codeable gaps were the missing
+  release artifact and the unmeasured NFRs. Added what can be built and
+  verified locally; everything environment-specific stays open.
+- `server/Dockerfile`: one multi-stage image for API and worker (the command
+  decides), non-root, production dependencies only. Built and run with Podman:
+  both Prisma clients load and the API reaches Nest bootstrap. Caught and fixed
+  two defects found by actually running it: `tsc` does not copy the generated
+  PostgreSQL client into `dist`, and `COPY src` would have overlaid the host's
+  Windows-generated client (`src/generated` is now in `.dockerignore`).
+- `ui/Dockerfile` + `ui/nginx.conf`: unprivileged nginx, SPA fallback, immutable
+  caching for hashed assets, `no-cache` on the shell, security headers on every
+  location. Verified by building and curling it.
+- `.github/workflows/cd.yml` (build on PR, push to GHCR on main and `v*` tags,
+  never deploys; Docker actions pinned to commit SHAs), `codeql.yml`,
+  `dependabot.yml`; ADR-0015, `docs/runbooks/deployment.md`, and k6 scripts in
+  `load/` (`smoke.js`, `api-read.js`) tied to NFR section 3. ADR index now lists
+  0014 as well.
+- Found, not fixed (needs approval, it is a dependency-lockfile change):
+  `ui/pnpm-lock.yaml` records `overrides` (fastify, lodash, tmp, basic-ftp) that
+  `ui/pnpm-workspace.yaml` does not declare, so `pnpm install --frozen-lockfile`
+  fails with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`. That breaks the CI UI jobs and
+  the new UI image build until the lockfile or the config is reconciled.
+- Not verified: the workflows have not run on GitHub; k6 is not installed here,
+  so the load scripts are linted but not executed; image scanning, signing and
+  SBOMs are not added.
+- Still open (needs an environment or a decision): staging, migrations for
+  PostgreSQL (still `db push`), restore drill, live Razorpay/Resend checks,
+  production code-execution isolation, alert routing, OpenAPI-generated UI
+  types.

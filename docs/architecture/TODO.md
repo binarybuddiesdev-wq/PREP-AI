@@ -163,6 +163,19 @@ credentials and customer data out of committed evidence.
       under representative production-like traffic before widening cache scope;
       record the decision to keep or change the current topic-only cache policy.
 
+### 6b. Release artifact and deployment
+
+- [x] Container images for the API/worker and web UI, built in CI and pushed to
+      GHCR ([ADR-0015](../adr/0015-container-images-and-cd.md)); Dependabot and
+      CodeQL enabled.
+- [ ] Reconcile `ui/pnpm-lock.yaml` with `ui/pnpm-workspace.yaml` (overrides
+      mismatch fails `--frozen-lockfile`), then confirm the `cd` workflow is green.
+- [ ] Choose a host, then add the deploy step, schema/RLS ordering and rollback
+      to the [deployment runbook](../runbooks/deployment.md); move PostgreSQL
+      from `db push` to versioned migrations.
+- [ ] Run `load/` against staging and replace the targets in `nfrs.md` with
+      measured values.
+
 ### 7. Backup and recovery proof
 
 - [ ] Select and configure production backup providers for MongoDB,
