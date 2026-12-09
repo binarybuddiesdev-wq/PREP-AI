@@ -20,7 +20,7 @@
     "@hookform/resolvers": "5.4.0",
     "@monaco-editor/react": "4.7.0",
     "@reduxjs/toolkit": "2.12.0",
-    "@tanstack/react-query": "5.101.2",
+    "@tanstack/react-query": "5.108.5",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "ky": "2.0.2",
