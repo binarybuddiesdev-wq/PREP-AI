@@ -1,0 +1,13 @@
+node_modules
+dist
+# Generated inside the image for the right OS and engine; never from the host.
+src/generated
+coverage
+evaluation
+test
+scripts
+*.log
+.env
+.env.*
+Dockerfile
+.dockerignore
