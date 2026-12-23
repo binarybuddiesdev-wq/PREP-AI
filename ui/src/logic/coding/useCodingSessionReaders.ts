@@ -32,10 +32,10 @@ export const useCodingSessionDetailReader = (sessionId: string) => {
     queryFn: async () => (await getCodingSessionDetail(api, sessionId)).data,
     enabled: isLoaded && isSignedIn && Boolean(userId) && Boolean(sessionId.trim()),
     refetchInterval: (query) => {
-      const hasPendingReview = query.state.data?.answers.some(
+      const pending = (query.state.data?.answers ?? []).filter(
         (answer) => answer.aiReviewStatus === 'queued' || answer.aiReviewStatus === 'running'
       );
-      return pollInterval(query, Boolean(hasPendingReview));
+      return pollInterval(query, pending.length > 0, pending.map(({ id }) => id).join());
     },
   });
 };

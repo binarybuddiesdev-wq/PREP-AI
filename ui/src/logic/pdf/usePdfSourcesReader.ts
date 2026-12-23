@@ -17,11 +17,12 @@ export const usePdfSourcesReader = (limit = 20, enabled = true) => {
     queryKey: pdfKeys.list(userId),
     queryFn: async () => (await getPdfSources(api, limit)).data,
     enabled: enabled && isLoaded && isSignedIn && Boolean(userId),
-    refetchInterval: (query) =>
-      pollInterval(
-        query,
-        Boolean(query.state.data?.some((source) => INDEXING_STATUSES.has(source.status)))
-      ),
+    refetchInterval: (query) => {
+      const pending = (query.state.data ?? []).filter(({ status }) =>
+        INDEXING_STATUSES.has(status)
+      );
+      return pollInterval(query, pending.length > 0, pending.map(({ id }) => id).join());
+    },
   });
 };
 

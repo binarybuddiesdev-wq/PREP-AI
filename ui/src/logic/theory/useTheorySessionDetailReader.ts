@@ -16,10 +16,10 @@ export const useTheorySessionDetailReader = (sessionId: string) => {
     queryFn: async () => (await getTheorySessionDetail(api, sessionId)).data,
     enabled: isLoaded && isSignedIn && Boolean(userId) && Boolean(sessionId.trim()),
     refetchInterval: (query) => {
-      const hasPendingEvaluation = query.state.data?.answers.some(
+      const pending = (query.state.data?.answers ?? []).filter(
         (answer) => answer.status === 'queued' || answer.status === 'running'
       );
-      return pollInterval(query, Boolean(hasPendingEvaluation));
+      return pollInterval(query, pending.length > 0, pending.map(({ id }) => id).join());
     },
   });
 };
