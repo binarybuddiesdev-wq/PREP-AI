@@ -381,4 +381,23 @@ describe('TechExpertService', () => {
     expect(budget.settle.mock.calls[0]?.[1]).toBeLessThanOrEqual(reserved / 2);
     expect(budget.settle.mock.calls[0]?.[1]).toBeGreaterThan(2_048);
   });
+
+  it('should charge an aborted stream in full even when it ends without an error', async () => {
+    mockStream.mockResolvedValue({
+      textStream: streamChunks('a'),
+      usage: Promise.resolve({ totalTokens: 1 }),
+    });
+    const client = new AbortController();
+
+    for await (const chunk of service.streamQuestion(
+      'user_1',
+      { question: 'Explain REST' },
+      client.signal
+    )) {
+      expect(chunk).toBe('a');
+      client.abort();
+    }
+
+    expect(budget.settle.mock.calls[0]?.[1]).toBeGreaterThan(2_048);
+  });
 });

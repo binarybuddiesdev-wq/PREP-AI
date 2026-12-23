@@ -172,7 +172,8 @@ export class TechExpertService {
         answerBytes += Buffer.byteLength(chunk, 'utf8');
         yield chunk;
       }
-      isComplete = true;
+      // The SDK may end an aborted stream without an error.
+      isComplete = !abortSignal?.aborted;
     } catch (error: unknown) {
       if (injectionDetected || error instanceof PromptInjectionBlockedError) {
         this.logger.warn('Tech Expert streaming request blocked by the prompt-injection guard');
