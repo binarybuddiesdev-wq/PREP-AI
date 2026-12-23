@@ -687,6 +687,27 @@ describe('TheoryService', () => {
       );
     });
 
+    it('records the number actually served when the bank is smaller than the request', async () => {
+      postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
+      prisma.question.findMany.mockResolvedValue(mockQuestions);
+
+      await questions.getSessionQuestions('session_001', 'user_001', dto);
+
+      expect(postgres.client_.theorySession.updateMany).toHaveBeenCalledWith({
+        where: { id: 'session_001', userId: 'user_001', questionsAnswered: { lte: 2 } },
+        data: { totalQuestions: 2 },
+      });
+    });
+
+    it('leaves the session size alone when only part of it is asked for', async () => {
+      postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
+      prisma.question.findMany.mockResolvedValue(mockQuestions);
+
+      await questions.getSessionQuestions('session_001', 'user_001', { limit: 2 });
+
+      expect(postgres.client_.theorySession.updateMany).not.toHaveBeenCalled();
+    });
+
     it('returns only the IDs assigned to this learner and session', async () => {
       postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
       prisma.question.findMany.mockResolvedValue(mockQuestions);

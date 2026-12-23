@@ -116,6 +116,30 @@ describe('PdfQuestionGeneratorService', () => {
     expect(metrics.recordProviderFailover).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['drops the extras when the model returns too many', 2, 5, 2],
+    ['serves what it has when at least half arrived', 4, 2, 2],
+  ])('%s', async (_case, asked, returned, served) => {
+    mocks.generate.mockResolvedValue({
+      object: {
+        questions: Array.from({ length: returned }, (_, index) => ({
+          question: `Question ${index}?`,
+          referenceAnswer: 'Answer.',
+          citationChunkIds: ['chunk_1'],
+        })),
+      },
+    });
+    const service = new PdfQuestionGeneratorService(
+      { recordProviderFailover: vi.fn(), recordMastraAgentDuration: vi.fn() } as never,
+      tokenBudget() as never,
+      { warn: vi.fn() } as never
+    );
+
+    const result = await service.generate({ ...input, totalQuestions: asked });
+
+    expect(result.questions).toHaveLength(served);
+  });
+
   it('rejects missing or incomplete structured output', async () => {
     mocks.generate.mockResolvedValue({ object: { questions: [] } });
     await expect(
