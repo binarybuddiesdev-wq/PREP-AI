@@ -4,7 +4,6 @@ import {
   Body,
   BadRequestException,
   HttpException,
-  UsePipes,
   HttpCode,
   Res,
   ServiceUnavailableException,
@@ -32,7 +31,6 @@ export class TechExpertController {
 
   @Post()
   @HttpCode(200)
-  @UsePipes(new ZodValidationPipe(techExpertRequestSchema))
   @ApiOperation({
     summary:
       'Ask any technology-related question - programming, cloud, AI/ML, databases, DevOps, and more',
@@ -48,14 +46,13 @@ export class TechExpertController {
   @ApiResponse({ status: 503, description: 'No provider could answer' })
   public async ask(
     @CurrentUser('id') userId: string,
-    @Body() body: TechExpertRequestDto
+    @Body(new ZodValidationPipe(techExpertRequestSchema)) body: TechExpertRequestDto
   ): Promise<ITechExpertResponse> {
     return this.techExpertService.askQuestion(userId, body);
   }
 
   @Post('stream')
   @HttpCode(200)
-  @UsePipes(new ZodValidationPipe(techExpertRequestSchema))
   @ApiOperation({ summary: 'Stream a technology-related answer using Server-Sent Events' })
   @ApiProduces('text/event-stream')
   @ApiBody({ type: TechExpertRequestDto })
@@ -65,7 +62,7 @@ export class TechExpertController {
   @ApiResponse({ status: 429, description: 'Question rate or daily AI token budget reached' })
   public async stream(
     @CurrentUser('id') userId: string,
-    @Body() body: TechExpertRequestDto,
+    @Body(new ZodValidationPipe(techExpertRequestSchema)) body: TechExpertRequestDto,
     @Res() reply: FastifyReply
   ): Promise<void> {
     const abortController = new AbortController();

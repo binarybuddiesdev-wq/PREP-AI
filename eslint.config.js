@@ -65,6 +65,16 @@ export default tseslint.config(
       globals: { ...globals.node },
     },
     rules: {
+      // A method-level pipe runs on every parameter, including @CurrentUser().
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "Decorator > CallExpression[callee.name='UsePipes'] > NewExpression[callee.name='ZodValidationPipe']",
+          message: 'Put the schema on the parameter: @Body(new ZodValidationPipe(schema)).',
+        },
+      ],
+
       // Backend NestJS module boundaries — see `docs/architecture/architecture.md` §3.
       // Modules own their own controller/service/DTO. They may import:
       //   - their own files (no restriction)
