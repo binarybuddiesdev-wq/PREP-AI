@@ -7,6 +7,8 @@ export const createApiClient = (input: ICreateApiClientInput): ApiClient => {
   return ky.create({
     prefix: `${baseUrl}/api/v1`,
     ...(fetchImplementation ? { fetch: fetchImplementation } : {}),
+    // TanStack Query owns retries; a second retry layer multiplies requests during an outage.
+    retry: 0,
     hooks: {
       beforeRequest: [
         async ({ request }) => {

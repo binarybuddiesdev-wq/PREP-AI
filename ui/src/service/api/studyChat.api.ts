@@ -7,6 +7,7 @@ import type {
 } from '@/core';
 
 import type { ApiClient } from './apiClient.types';
+import { MODEL_REQUEST_TIMEOUT_MS } from './timeouts';
 
 const conversationsRoute = 'study-chat/conversations';
 
@@ -37,7 +38,11 @@ export const createStudyChatConversation = (
   idempotencyKey: string
 ): Promise<IApiEnvelope<IStudyChatConversation>> =>
   api
-    .post(conversationsRoute, { json: body, headers: { 'Idempotency-Key': idempotencyKey } })
+    .post(conversationsRoute, {
+      json: body,
+      headers: { 'Idempotency-Key': idempotencyKey },
+      timeout: MODEL_REQUEST_TIMEOUT_MS,
+    })
     .json<IApiEnvelope<IStudyChatConversation>>();
 
 export const sendStudyChatMessage = (
@@ -50,6 +55,7 @@ export const sendStudyChatMessage = (
     .post(`${conversationsRoute}/${encodeURIComponent(conversationId)}/messages`, {
       json: body,
       headers: { 'Idempotency-Key': idempotencyKey },
+      timeout: MODEL_REQUEST_TIMEOUT_MS,
     })
     .json<IApiEnvelope<IStudyChatConversation>>();
 
