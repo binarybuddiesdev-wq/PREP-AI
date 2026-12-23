@@ -63,7 +63,7 @@ describe('PostgreSQL theory data isolation', () => {
       data: { name: 'Isolation Topic', slug: `isolation-${randomUUID()}`, category: 'Testing' },
     });
     topicId = topic.id;
-    await database.mongo.question.create({
+    const question = await database.mongo.question.create({
       data: {
         question: 'Which user owns this session?',
         topicId,
@@ -115,8 +115,8 @@ describe('PostgreSQL theory data isolation', () => {
       ),
     ]);
     [submissionSessionA, submissionSessionB] = await Promise.all([
-      createSession(users.userA.clerkUserId),
-      createSession(users.userB.clerkUserId),
+      createSession(users.userA.clerkUserId, { questionIds: [question.id] }),
+      createSession(users.userB.clerkUserId, { questionIds: [question.id] }),
     ]);
     [completionSessionA, completionSessionB] = await Promise.all([
       createSession(users.userA.clerkUserId, { topicId: null }),
@@ -189,7 +189,8 @@ describe('PostgreSQL theory data isolation', () => {
   });
 
   it('persists submissions in the owned session and safely replays the same idempotency key', async () => {
-    const dto = { questionId: undefined, questionText: 'Test question', userAnswer: 'Test answer' };
+    const assigned = await database!.mongo.question.findFirstOrThrow({ where: { topicId } });
+    const dto = { questionId: assigned.id, userAnswer: 'Test answer' };
     const key = `isolation-${randomUUID()}`;
     const created = await service.submitAnswer(
       submissionSessionA.id,

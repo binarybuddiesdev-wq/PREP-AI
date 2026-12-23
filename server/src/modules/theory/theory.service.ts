@@ -8,6 +8,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { findAssignedQuestionText } from './theory-assigned-question.js';
 import { toPublicSession } from './theory-responses.js';
 import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { ConfigService } from '@nestjs/config';
@@ -37,6 +38,7 @@ import { createTheoryAnswerId } from './theory-idempotency.js';
 import {
   THEORY_DAILY_LIMIT_REACHED,
   THEORY_QUESTIONS_LIMIT_EXCEEDED,
+  THEORY_QUESTION_ALREADY_ANSWERED,
   THEORY_SESSION_NOT_FOUND,
   THEORY_SESSION_ALREADY_COMPLETED,
   THEORY_TOPIC_ID_REQUIRED,
@@ -290,8 +292,7 @@ export class TheoryService {
     const answerId = createTheoryAnswerId(sessionId, idempotencyKey);
     const fingerprintScope = `theory-answer:${sessionId}`;
     const requestedFingerprintFields = {
-      questionId: dto.questionId ?? null,
-      questionText: dto.questionText,
+      questionId: dto.questionId,
       userAnswer: dto.userAnswer,
       timeTaken: dto.timeTaken ?? null,
     };
@@ -300,7 +301,6 @@ export class TheoryService {
         fingerprintScope,
         {
           questionId: existing.questionId,
-          questionText: existing.questionText,
           userAnswer: existing.userAnswer,
           timeTaken: existing.timeTaken,
         },
@@ -330,6 +330,8 @@ export class TheoryService {
       throw new ConflictException(THEORY_QUESTIONS_LIMIT_EXCEEDED);
     }
 
+    const questionText = await findAssignedQuestionText(this.prisma, session, dto.questionId);
+
     let answer: TheoryAnswer;
     try {
       answer = await this.postgres.withTenantContext(userId, async (tx) => {
@@ -346,13 +348,19 @@ export class TheoryService {
           data: { questionsAnswered: { increment: 1 } },
         });
         if (slot.count === 0) throw new ConflictException(THEORY_QUESTIONS_LIMIT_EXCEEDED);
+        // The row update above serialises submissions, so this cannot race. A failed
+        // evaluation may be answered again.
+        const answered = await tx.theoryAnswer.count({
+          where: { sessionId, questionId: dto.questionId, status: { not: 'failed' } },
+        });
+        if (answered > 0) throw new ConflictException(THEORY_QUESTION_ALREADY_ANSWERED);
 
         return tx.theoryAnswer.create({
           data: {
             id: answerId,
             sessionId,
-            questionId: dto.questionId ?? null,
-            questionText: dto.questionText,
+            questionId: dto.questionId,
+            questionText,
             userAnswer: dto.userAnswer,
             aiScore: null,
             aiFeedback: null,

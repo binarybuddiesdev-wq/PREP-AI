@@ -167,12 +167,12 @@ Persist a user's answer and queue AI evaluation. The response returns immediatel
 
 ### Request Body
 
-| Field          | Type   | Required | Description                                                              |
-| -------------- | ------ | -------- | ------------------------------------------------------------------------ |
-| `questionId`   | string | no       | MongoDB Question ID. Null for AI-generated questions; max 64 characters. |
-| `questionText` | string | yes      | The question text (stored for history); max 2,000 characters             |
-| `userAnswer`   | string | yes      | User's text answer; max 8,000 characters                                 |
-| `timeTaken`    | number | no       | Time taken in seconds                                                    |
+| Field          | Type   | Required | Description                                             |
+| -------------- | ------ | -------- | ------------------------------------------------------- |
+| `questionId`   | string | yes      | A question this session served; max 64 characters.      |
+| `questionText` | string | no       | Ignored: the server stores its own copy of the question |
+| `userAnswer`   | string | yes      | User's text answer; max 8,000 characters                |
+| `timeTaken`    | number | no       | Time taken in seconds                                   |
 
 ```json
 {
@@ -182,6 +182,9 @@ Persist a user's answer and queue AI evaluation. The response returns immediatel
   "timeTaken": 120
 }
 ```
+
+A question outside the session is a 400. A second answer to a question whose
+evaluation has not failed is a 409.
 
 ### Response (202 Accepted)
 

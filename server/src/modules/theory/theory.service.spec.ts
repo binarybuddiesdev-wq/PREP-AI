@@ -27,7 +27,7 @@ describe('TheoryService', () => {
     user: { findUnique: ReturnType<typeof vi.fn> };
     pdfSource: { findMany: ReturnType<typeof vi.fn> };
     topic: { findUnique: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
-    question: { findMany: ReturnType<typeof vi.fn> };
+    question: { findMany: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
   };
   let postgres: {
     withTenantContext: (userId: string, operation: (tx: unknown) => unknown) => Promise<unknown>;
@@ -44,6 +44,7 @@ describe('TheoryService', () => {
       theoryAnswer: {
         create: ReturnType<typeof vi.fn>;
         findFirst: ReturnType<typeof vi.fn>;
+        count: ReturnType<typeof vi.fn>;
         findUnique: ReturnType<typeof vi.fn>;
         findMany: ReturnType<typeof vi.fn>;
         updateMany: ReturnType<typeof vi.fn>;
@@ -78,6 +79,7 @@ describe('TheoryService', () => {
     difficulty: 'Mid',
     totalQuestions: 10,
     pdfIds: [],
+    questionIds: ['q_001', 'q_002'],
     questionsAnswered: 0,
     avgScore: 0,
     status: 'in_progress',
@@ -128,7 +130,10 @@ describe('TheoryService', () => {
       user: { findUnique: vi.fn() },
       pdfSource: { findMany: vi.fn() },
       topic: { findUnique: vi.fn(), findMany: vi.fn() },
-      question: { findMany: vi.fn() },
+      question: {
+        findMany: vi.fn(),
+        findUnique: vi.fn().mockResolvedValue({ question: 'What is React?' }),
+      },
     };
 
     postgres = {
@@ -148,6 +153,7 @@ describe('TheoryService', () => {
         theoryAnswer: {
           create: vi.fn(),
           findFirst: vi.fn().mockResolvedValue(null),
+          count: vi.fn().mockResolvedValue(0),
           findUnique: vi.fn(),
           findMany: vi.fn(),
           updateMany: vi.fn(),
@@ -283,7 +289,7 @@ describe('TheoryService', () => {
           'session_001',
           'user_001',
           {
-            questionText: 'Question',
+            questionId: 'q_001',
             userAnswer: 'Answer',
           },
           'idempotency_001'
@@ -919,19 +925,67 @@ describe('TheoryService', () => {
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
 
-    it('treats omitted optional fields as equivalent to their persisted null values', async () => {
+    it('treats an omitted time as equivalent to the persisted null', async () => {
       postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
-      const persistedAnswer = { ...queuedAnswer, questionId: null, timeTaken: null };
+      const persistedAnswer = { ...queuedAnswer, timeTaken: null };
       postgres.client_.theoryAnswer.findFirst.mockResolvedValue(persistedAnswer);
-      const minimalDto = {
-        questionText: dto.questionText,
-        userAnswer: dto.userAnswer,
-      };
+      const { timeTaken: _timeTaken, ...withoutTime } = dto;
 
       await expect(
-        service.submitAnswer('session_001', 'user_001', minimalDto, 'request_001')
+        service.submitAnswer('session_001', 'user_001', withoutTime, 'request_001')
       ).resolves.toEqual(persistedAnswer);
       expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('stores the server copy of the question, not the text the client sent', async () => {
+      postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
+      postgres.client_.theoryAnswer.create.mockResolvedValue(queuedAnswer);
+
+      await service.submitAnswer(
+        'session_001',
+        'user_001',
+        { ...dto, questionText: 'What is 1 + 1?' },
+        'request_001'
+      );
+
+      expect(postgres.client_.theoryAnswer.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ questionText: 'What is React?' }),
+      });
+    });
+
+    it('rejects a question the session was not given', async () => {
+      postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
+
+      await expect(
+        service.submitAnswer('session_001', 'user_001', { ...dto, questionId: 'q_999' }, 'key_1')
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(postgres.client_.theoryAnswer.create).not.toHaveBeenCalled();
+    });
+
+    it('grades a PDF question from the session, not from the bank', async () => {
+      postgres.client_.theorySession.findFirst.mockResolvedValue({
+        ...mockSession,
+        mode: 'pdf',
+        pdfQuestions: [{ id: 'pdf-1', question: 'Stored PDF question' }],
+      });
+      postgres.client_.theoryAnswer.create.mockResolvedValue(queuedAnswer);
+
+      await service.submitAnswer('session_001', 'user_001', { ...dto, questionId: 'pdf-1' }, 'k1');
+
+      expect(prisma.question.findUnique).not.toHaveBeenCalled();
+      expect(postgres.client_.theoryAnswer.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ questionText: 'Stored PDF question' }),
+      });
+    });
+
+    it('rejects a second answer to the same question', async () => {
+      postgres.client_.theorySession.findFirst.mockResolvedValue(mockSession);
+      postgres.client_.theoryAnswer.count.mockResolvedValue(1);
+
+      await expect(
+        service.submitAnswer('session_001', 'user_001', dto, 'request_002')
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(postgres.client_.theoryAnswer.create).not.toHaveBeenCalled();
     });
 
     it('returns the row another concurrent request created with the same key', async () => {

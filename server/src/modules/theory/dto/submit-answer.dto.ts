@@ -7,23 +7,22 @@ const MAX_QUESTION_TEXT_LENGTH = 2000;
 const MAX_USER_ANSWER_LENGTH = 8000;
 
 export class SubmitAnswerDto {
-  @ApiPropertyOptional({
-    example: '507f1f77bcf86cd799439022',
-    description: 'MongoDB Question ID. Null for AI-generated questions.',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(MAX_QUESTION_ID_LENGTH)
-  questionId?: string;
-
   @ApiProperty({
-    example: 'What is the difference between useEffect and useLayoutEffect?',
-    description: 'The question text',
+    example: '507f1f77bcf86cd799439022',
+    description: 'ID of a question this session served.',
   })
   @IsNotEmpty()
   @IsString()
+  @MaxLength(MAX_QUESTION_ID_LENGTH)
+  questionId!: string;
+
+  @ApiPropertyOptional({
+    description: 'Ignored: the server uses its own copy of the question.',
+  })
+  @IsOptional()
+  @IsString()
   @MaxLength(MAX_QUESTION_TEXT_LENGTH)
-  questionText!: string;
+  questionText?: string;
 
   @ApiProperty({
     example: 'useEffect runs after the browser paints...',
