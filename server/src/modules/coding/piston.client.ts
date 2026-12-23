@@ -204,7 +204,7 @@ export class PistonClient {
       result: {
         input: example.input,
         expected: example.output,
-        got: this.boundValue(actual.value),
+        got: actual.value === undefined ? RETURNED_NOTHING : this.boundValue(actual.value),
         passed: isDeepStrictEqual(actual.value, example.output),
       },
       isError: false,
@@ -273,7 +273,7 @@ export class PistonClient {
     const sourcePrefix = language === 'typescript' ? '/// <reference lib="es2015" />\n' : '';
     return {
       fileName,
-      content: `${sourcePrefix}${code}\n${argsDeclaration}\nconst __prepai_result = ${solutionCall};\nconsole.log('${resultMarker}' + JSON.stringify(__prepai_result));\n`,
+      content: `${sourcePrefix}${code}\n${argsDeclaration}\nconst __prepai_result = ${solutionCall};\nconsole.log('${resultMarker}' + (JSON.stringify(__prepai_result) ?? 'undefined'));\n`,
     };
   }
 
@@ -286,7 +286,7 @@ export class PistonClient {
     return {
       input: example.input,
       expected: example.output,
-      got: this.boundValue(output || 'Code did not produce a valid result'),
+      got: this.boundValue(withoutMarkerLines(output) || 'Code did not produce a valid result'),
       passed: false,
     };
   }
@@ -305,6 +305,16 @@ export class PistonClient {
 const createResultMarker = (): string =>
   `__PREPAI_RESULT_${randomBytes(RESULT_MARKER_NONCE_BYTES).toString('hex')}__:`;
 
+const RETURNED_NOTHING = 'Your function returned nothing';
+
+// The marker is internal and must never reach the learner.
+const withoutMarkerLines = (output: string): string =>
+  output
+    .split(/\r?\n/)
+    .filter((line) => !line.includes('__PREPAI_RESULT_'))
+    .join('\n')
+    .trim();
+
 const parseResult = (
   output: string,
   resultMarker: string
@@ -317,6 +327,8 @@ const parseResult = (
 
   try {
     const resultJson = resultLine.slice(resultLine.indexOf(resultMarker) + resultMarker.length);
+    // JSON has no undefined; the harness spells it out.
+    if (resultJson === 'undefined') return { valid: true, value: undefined };
     return { valid: true, value: JSON.parse(resultJson) as unknown };
   } catch {
     return { valid: false, raw: output };

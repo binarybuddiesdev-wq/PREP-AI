@@ -204,6 +204,32 @@ describe('PistonClient', () => {
     ).resolves.toMatchObject({ status: 'error', testCasesPassed: 0 });
   });
 
+  it.each(['javascript', 'typescript'] as const)(
+    'should report a %s solution that returns nothing as a failed test, not an error',
+    async (language) => {
+      fetchMock.mockImplementation(echoResult('undefined'));
+
+      const result = await client.execute('function solution() {}', language, examples);
+
+      expect(result.status).not.toBe('accepted');
+      expect(result.testCases[0]).toMatchObject({
+        got: 'Your function returned nothing',
+        passed: false,
+      });
+      expect(JSON.stringify(result)).not.toContain('__PREPAI');
+      expect(String(fetchMock.mock.calls[0]?.[1]?.body)).toContain("?? 'undefined'");
+    }
+  );
+
+  it('should never show the internal result marker in raw output', async () => {
+    fetchMock.mockImplementation(echoResult('{not json', { before: 'my log\n' }));
+
+    const result = await client.execute('function solution() {}', 'javascript', examples);
+
+    expect(JSON.stringify(result)).not.toContain('__PREPAI');
+    expect(JSON.stringify(result)).toContain('my log');
+  });
+
   it('uses a different result marker for every run', async () => {
     fetchMock.mockImplementation(echoResult('[0,1]'));
 
