@@ -5,8 +5,7 @@ import { useApiClient } from '../api';
 import { useSessionReader } from '../auth';
 import { theoryKeys } from './theory.keys';
 import { isPdfQuestionGenerationPending } from './pdfQuestionGeneration';
-
-const PDF_QUESTION_POLL_INTERVAL_MS = 1500;
+import { pollInterval } from '../polling';
 
 export const useTheoryPracticeReader = () => {
   const api = useApiClient();
@@ -42,9 +41,7 @@ export const useTheorySessionQuestionsReader = (
     queryFn: async () => (await getTheorySessionQuestions(api, sessionId, limit)).data,
     enabled: isLoaded && isSignedIn && Boolean(userId) && Boolean(sessionId),
     refetchInterval: (query) =>
-      isPdfStudy && isPdfQuestionGenerationPending(query.state.error)
-        ? PDF_QUESTION_POLL_INTERVAL_MS
-        : false,
+      pollInterval(query, isPdfStudy && isPdfQuestionGenerationPending(query.state.error)),
     refetchIntervalInBackground: isPdfStudy,
   });
 };

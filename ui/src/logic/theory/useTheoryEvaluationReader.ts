@@ -4,8 +4,7 @@ import { getTheoryAnswerEvaluation } from '@/service/api';
 import { useApiClient } from '../api';
 import { useSessionReader } from '../auth';
 import { theoryKeys } from './theory.keys';
-
-const EVALUATION_POLL_INTERVAL_MS = 1500;
+import { pollInterval } from '../polling';
 
 export const useTheoryEvaluationReader = (sessionId: string, answerId: string) => {
   const api = useApiClient();
@@ -18,7 +17,7 @@ export const useTheoryEvaluationReader = (sessionId: string, answerId: string) =
     enabled: isLoaded && isSignedIn && Boolean(userId) && Boolean(sessionId) && Boolean(answerId),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'queued' || status === 'running' ? EVALUATION_POLL_INTERVAL_MS : false;
+      return pollInterval(query, status === 'queued' || status === 'running');
     },
   });
 };

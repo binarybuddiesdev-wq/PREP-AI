@@ -7,8 +7,7 @@ import { useSessionReader } from '../auth';
 import { dashboardKeys } from '../dashboard';
 import { useLocalTestMode } from '../localTestMode';
 import { codingKeys } from './coding.keys';
-
-const EXECUTION_POLL_INTERVAL_MS = 1500;
+import { pollInterval } from '../polling';
 
 export const useCodingExecutionReader = (sessionId: string, executionId: string) => {
   const api = useApiClient();
@@ -26,7 +25,7 @@ export const useCodingExecutionReader = (sessionId: string, executionId: string)
       const reviewStatus = query.state.data?.answer?.aiReviewStatus;
       const isExecutionActive = executionStatus === 'queued' || executionStatus === 'running';
       const isReviewActive = reviewStatus === 'queued' || reviewStatus === 'running';
-      return isExecutionActive || isReviewActive ? EXECUTION_POLL_INTERVAL_MS : false;
+      return pollInterval(query, isExecutionActive || isReviewActive);
     },
     refetchIntervalInBackground: true,
   });

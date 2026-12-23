@@ -4,8 +4,7 @@ import { getTheorySessionDetail } from '@/service/api';
 import { useApiClient } from '../api';
 import { useSessionReader } from '../auth';
 import { theoryKeys } from './theory.keys';
-
-const PENDING_EVALUATION_POLL_INTERVAL_MS = 1500;
+import { pollInterval } from '../polling';
 
 export const useTheorySessionDetailReader = (sessionId: string) => {
   const api = useApiClient();
@@ -20,7 +19,7 @@ export const useTheorySessionDetailReader = (sessionId: string) => {
       const hasPendingEvaluation = query.state.data?.answers.some(
         (answer) => answer.status === 'queued' || answer.status === 'running'
       );
-      return hasPendingEvaluation ? PENDING_EVALUATION_POLL_INTERVAL_MS : false;
+      return pollInterval(query, Boolean(hasPendingEvaluation));
     },
   });
 };

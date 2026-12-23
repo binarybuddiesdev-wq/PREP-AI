@@ -4,8 +4,8 @@ import { getPdfSource, getPdfSources } from '@/service/api';
 import { useApiClient } from '../api';
 import { useSessionReader } from '../auth';
 import { pdfKeys } from './pdf.keys';
+import { pollInterval } from '../polling';
 
-const PDF_POLL_INTERVAL_MS = 1500;
 const INDEXING_STATUSES = new Set(['uploading', 'queued', 'processing']);
 
 export const usePdfSourcesReader = (limit = 20, enabled = true) => {
@@ -18,9 +18,10 @@ export const usePdfSourcesReader = (limit = 20, enabled = true) => {
     queryFn: async () => (await getPdfSources(api, limit)).data,
     enabled: enabled && isLoaded && isSignedIn && Boolean(userId),
     refetchInterval: (query) =>
-      query.state.data?.some((source) => INDEXING_STATUSES.has(source.status))
-        ? PDF_POLL_INTERVAL_MS
-        : false,
+      pollInterval(
+        query,
+        Boolean(query.state.data?.some((source) => INDEXING_STATUSES.has(source.status)))
+      ),
   });
 };
 
@@ -34,8 +35,9 @@ export const usePdfSourceReader = (pdfId: string) => {
     queryFn: async () => (await getPdfSource(api, pdfId)).data,
     enabled: isLoaded && isSignedIn && Boolean(userId) && Boolean(pdfId),
     refetchInterval: (query) =>
-      query.state.data && INDEXING_STATUSES.has(query.state.data.status)
-        ? PDF_POLL_INTERVAL_MS
-        : false,
+      pollInterval(
+        query,
+        Boolean(query.state.data && INDEXING_STATUSES.has(query.state.data.status))
+      ),
   });
 };
