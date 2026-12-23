@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
+import { PrismaClient as PostgresAdminClient } from '../../src/generated/postgresql-client/index.js';
 import { createPaymentsServices } from '../support/create-payments-services.js';
 import { RazorpayProvider } from '../../src/modules/payments/razorpay-provider.js';
 import {
@@ -241,6 +242,120 @@ describe('Razorpay refund persistence and idempotency', () => {
       expect(remaining).toHaveLength(101);
     } finally {
       await deletePaymentLedger(userId);
+    }
+  }, 30_000);
+
+  it('ends Premium from the worker when a processed refund covers the current period', async () => {
+    const suffix = randomUUID().replaceAll('-', '');
+    const userId = `refund-access-${suffix}`;
+    const subscriptionId = randomUUID();
+    const providerSubscriptionId = `sub_${suffix}`;
+    const paymentId = `pay_${suffix}`;
+    const chargeId = randomUUID();
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const user = await database!.mongo.user.create({
+      data: {
+        clerkUserId: userId,
+        email: `${userId}@example.test`,
+        name: 'Refunded user',
+        role: 'PREMIUM',
+      },
+    });
+    await database!.postgresProvider.withTenantContext(userId, async (tx) => {
+      await tx.paymentSubscription.create({
+        data: {
+          id: subscriptionId,
+          userId,
+          idempotencyKey: `key-${suffix}`,
+          planKey: 'monthly',
+          razorpayPlanId: 'plan_monthly',
+          razorpaySubscriptionId: providerSubscriptionId,
+          status: 'active',
+          currentStart: new Date((nowSeconds - 60) * 1000),
+          currentEnd: new Date((nowSeconds + 3_600) * 1000),
+        },
+      });
+      await tx.paymentCharge.create({
+        data: {
+          id: chargeId,
+          userId,
+          subscriptionId,
+          razorpaySubscriptionId: providerSubscriptionId,
+          razorpayPaymentId: paymentId,
+          amountMinor: 49900,
+          currency: 'INR',
+          chargedAt: new Date(),
+        },
+      });
+      await tx.paymentRefund.create({
+        data: {
+          chargeId,
+          userId,
+          initiatedByUserId: 'admin_a',
+          razorpayPaymentId: paymentId,
+          razorpayRefundId: `rfnd_${suffix}`,
+          amountMinor: 49900,
+          currency: 'INR',
+          status: 'pending',
+        },
+      });
+    });
+    const provider = new RazorpayProvider({ get: () => undefined } as unknown as ConfigService);
+    vi.spyOn(provider, 'fetchRefund').mockResolvedValue({
+      id: `rfnd_${suffix}`,
+      payment_id: paymentId,
+      amount: 49900,
+      currency: 'INR',
+      status: 'processed',
+      created_at: nowSeconds,
+    });
+    vi.spyOn(provider, 'fetchSubscription').mockResolvedValue({
+      id: providerSubscriptionId,
+      plan_id: 'plan_monthly',
+      status: 'active',
+      current_start: nowSeconds - 60,
+      current_end: nowSeconds + 3_600,
+    });
+    const cancel = vi.spyOn(provider, 'cancelSubscription').mockResolvedValue({
+      id: providerSubscriptionId,
+      plan_id: 'plan_monthly',
+      status: 'cancelled',
+    });
+    const service = createPaymentsServices(
+      database!.mongo,
+      database!.postgresProvider,
+      provider,
+      {} as never,
+      { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never
+    );
+    const admin = new PostgresAdminClient({
+      datasourceUrl: process.env['POSTGRESQL_ADMIN_URL']!,
+    });
+
+    try {
+      await service.reconcilePendingRefunds();
+
+      expect(cancel).toHaveBeenCalledWith(providerSubscriptionId, false);
+      await expect(
+        admin.paymentSubscription.findUnique({ where: { id: subscriptionId } })
+      ).resolves.toMatchObject({ status: 'cancelled', cancelAtPeriodEnd: false });
+      await expect(admin.paymentRefund.findUnique({ where: { chargeId } })).resolves.toMatchObject({
+        status: 'processed',
+      });
+      await expect(
+        admin.auditLog.count({
+          where: { subjectUserId: userId, action: 'payment.refund_ended_access' },
+        })
+      ).resolves.toBe(1);
+      await expect(
+        database!.mongo.user.findUnique({ where: { clerkUserId: userId } })
+      ).resolves.toMatchObject({ role: 'USER' });
+    } finally {
+      await deletePaymentLedger(userId);
+      await admin.paymentSubscription.deleteMany({ where: { userId } });
+      await admin.$disconnect();
+      await database!.mongo.inAppNotification.deleteMany({ where: { userId: user.id } });
+      await database!.mongo.user.delete({ where: { id: user.id } });
     }
   }, 30_000);
 });

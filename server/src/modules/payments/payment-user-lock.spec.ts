@@ -17,21 +17,15 @@ const setup = () => {
 describe('runWithUserLock', () => {
   it('should lock the user inside a tenant transaction', async () => {
     const { transaction, postgres } = setup();
-    const options = { timeout: 1 };
-
     const result = await runWithUserLock(
       postgres as never,
-      { userId: 'user_1', transactionOptions: options },
+      { userId: 'user_1' },
       async () => 'done'
     );
 
     expect(result).toBe('done');
     expect(transaction.$executeRaw).toHaveBeenCalledOnce();
-    expect(postgres.withTenantContext).toHaveBeenCalledWith(
-      'user_1',
-      expect.any(Function),
-      options
-    );
+    expect(postgres.withTenantContext).toHaveBeenCalledWith('user_1', expect.any(Function));
     expect(postgres.withWorkerTenantContext).not.toHaveBeenCalled();
   });
 

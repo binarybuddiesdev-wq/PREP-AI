@@ -29,6 +29,11 @@ Keep `PISTON_EXECUTION_ENABLED=false` until the Piston isolation gate in
    writes paused), PostgreSQL schema, then the RLS SQL per the
    [RLS rollout guide](../backend/postgresql-rls-rollout.md). Runtime
    credentials must not be the schema owner.
+   The SQL files are safe to repeat: re-run `server/prisma/rls/*.sql` and
+   `server/prisma/audit/001-audit-log-controls.sql` on an existing database
+   every release. A new audit action or worker policy that was not applied makes
+   refunds fail and retry. Once, after the release that introduces it, run
+   `pnpm prisma:notifications:backfill-owners` in `server/`.
 4. Start the new worker image, then the new API image.
 5. Wait for `/readyz` to pass, then run
    `k6 run -e BASE_URL=<env> load/smoke.js`.
