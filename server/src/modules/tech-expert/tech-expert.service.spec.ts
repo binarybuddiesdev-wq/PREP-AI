@@ -316,4 +316,13 @@ describe('TechExpertService', () => {
     const reserved = budget.reserve.mock.calls[0]?.[2] as number;
     expect(budget.settle.mock.calls[0]?.[1]).toBeLessThan(reserved - 1_900);
   });
+
+  it('should report a failure rather than a placeholder when no provider structures an answer', async () => {
+    mockGenerate.mockResolvedValue({ object: undefined, text: 'not json' });
+
+    await expect(
+      service.askQuestion('user_1', { question: 'Explain REST' })
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(mockGenerate).toHaveBeenCalledTimes(2);
+  });
 });

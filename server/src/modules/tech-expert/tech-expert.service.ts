@@ -59,19 +59,11 @@ export class TechExpertService {
       this.logger.log('Tech Expert question received');
 
       const agent = mastra.getAgent('techExpertAgent');
-      const fallback: TechAnswer = {
-        topic: 'Technology',
-        summary: 'Unable to parse structured response',
-        keyPoints: [],
-        examples: [],
-        relatedTopics: [],
-      };
-
       const response = await chatWithFailover(
         async (provider) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
           try {
-            return await agent.generate(JSON.stringify({ question: providerQuestion }), {
+            const generated = await agent.generate(JSON.stringify({ question: providerQuestion }), {
               model: getModel(provider),
               modelSettings: { maxOutputTokens: MAX_OUTPUT_TOKENS },
               inputProcessors: [
@@ -79,13 +71,11 @@ export class TechExpertService {
                   if (flagged) injectionDetected = true;
                 }),
               ],
-              structuredOutput: {
-                schema: techAnswerSchema,
-                jsonPromptInjection: true,
-                errorStrategy: 'fallback',
-                fallbackValue: fallback,
-              },
+              // No fallback: a placeholder would reach the user as a real answer.
+              structuredOutput: { schema: techAnswerSchema, jsonPromptInjection: true },
             });
+            if (!generated.object) throw new Error('No structured answer was returned');
+            return generated;
           } catch (error) {
             if (injectionDetected) throw new PromptInjectionBlockedError();
             throw error;
@@ -101,7 +91,7 @@ export class TechExpertService {
         await this.settleBudget(budget.reservation, usedTokens + budget.guardTokens);
       }
 
-      const answer = (response.object as TechAnswer) || fallback;
+      const answer = response.object as TechAnswer;
 
       return {
         data: {
