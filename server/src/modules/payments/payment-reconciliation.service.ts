@@ -6,6 +6,7 @@ import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { RECONCILE_JOB_NAME, RECONCILIATION_BATCH_SIZE } from './payment.constants.js';
 import { PaymentEntitlementService } from './payment-entitlement.service.js';
+import { isProviderRefusingUs } from './payment-provider-errors.js';
 import {
   PaymentSubscriptionService,
   ProviderStateUnknownError,
@@ -96,9 +97,13 @@ export class PaymentReconciliationService {
           subscription,
           error instanceof ProviderStateUnknownError
         );
-        this.logger.warn(
+        const needsAttention =
+          error instanceof ProviderStateUnknownError && isProviderRefusingUs(error.cause);
+        this.logger[needsAttention ? 'error' : 'warn'](
           { subscriptionId: subscription.id, err: error },
-          'Expired payment reconciliation failed'
+          needsAttention
+            ? 'Razorpay refused our credentials; Premium ends when the renewal grace runs out'
+            : 'Expired payment reconciliation failed'
         );
       }
     }

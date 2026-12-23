@@ -41,10 +41,11 @@ export class RazorpayApiError extends Error {
 interface IRazorpayClient {
   subscriptions: {
     create(input: Record<string, unknown>): Promise<IRazorpaySubscription>;
+    all(options: Record<string, unknown>): Promise<{ items: IRazorpaySubscription[] }>;
     fetch(subscriptionId: string): Promise<IRazorpaySubscription>;
     cancel(
       subscriptionId: string,
-      options: { cancel_at_cycle_end: true }
+      options: { cancel_at_cycle_end: boolean }
     ): Promise<IRazorpaySubscription>;
   };
   refunds: {
@@ -52,6 +53,10 @@ interface IRazorpayClient {
     all(options: { payment_id: string; count: number }): Promise<{ items: IRazorpayRefund[] }>;
   };
 }
+
+const SEARCH_PAGE_SIZE = 100;
+const MAX_SEARCH_PAGES = 10;
+const SEARCH_WINDOW_SECONDS = 3_600;
 
 @Injectable()
 export class RazorpayProvider {
@@ -114,9 +119,39 @@ export class RazorpayProvider {
     return this.requireClient().subscriptions.fetch(subscriptionId);
   }
 
-  async cancelSubscription(subscriptionId: string): Promise<IRazorpaySubscription> {
+  /** The provider cannot filter by note, so the creation window is listed and searched. */
+  async findSubscriptionByRequest(input: {
+    userId: string;
+    plan: TPaymentPlanKey;
+    idempotencyKey: string;
+    requestedAt: Date;
+  }): Promise<IRazorpaySubscription | undefined> {
+    const client = this.requireClient();
+    const from = Math.floor(input.requestedAt.getTime() / 1000) - 60;
+    for (let page = 0; page < MAX_SEARCH_PAGES; page += 1) {
+      const { items } = await client.subscriptions.all({
+        plan_id: this.getPlanId(input.plan),
+        from,
+        to: from + SEARCH_WINDOW_SECONDS,
+        count: SEARCH_PAGE_SIZE,
+        skip: page * SEARCH_PAGE_SIZE,
+      });
+      const match = items.find(
+        ({ notes }) =>
+          notes?.['prepai_user_id'] === input.userId &&
+          notes['prepai_request_id'] === input.idempotencyKey
+      );
+      if (match || items.length < SEARCH_PAGE_SIZE) return match;
+    }
+    throw new Error('Too many subscriptions to prove that none matches the request');
+  }
+
+  async cancelSubscription(
+    subscriptionId: string,
+    atCycleEnd: boolean
+  ): Promise<IRazorpaySubscription> {
     return this.requireClient().subscriptions.cancel(subscriptionId, {
-      cancel_at_cycle_end: true,
+      cancel_at_cycle_end: atCycleEnd,
     });
   }
 

@@ -95,6 +95,8 @@ describe('payment services webhook intake', () => {
     const tx = {
       $executeRaw: vi.fn(),
       paymentSubscription: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         findUnique: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(webhookProcessedRow),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue(row),
@@ -135,6 +137,8 @@ describe('payment services webhook intake', () => {
     const reusedTx = {
       $executeRaw: vi.fn(),
       paymentSubscription: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         findUnique: vi.fn().mockResolvedValue(existing),
         findFirst: vi.fn(),
         create: vi.fn(),
@@ -168,6 +172,8 @@ describe('payment services webhook intake', () => {
     const activeTx = {
       $executeRaw: vi.fn(),
       paymentSubscription: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         findUnique: vi.fn().mockResolvedValue(null),
         findFirst: vi.fn().mockResolvedValue({ id: 'other_subscription' }),
         create: vi.fn(),
@@ -215,6 +221,8 @@ describe('payment services webhook intake', () => {
     const tx = {
       $executeRaw: vi.fn(),
       paymentSubscription: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         findUnique: vi.fn().mockResolvedValueOnce(null).mockResolvedValue(row),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue(row),
@@ -1174,7 +1182,7 @@ describe('payment services subscription cancellation', () => {
       cancelAtPeriodEnd: true,
       currentPeriodEnd: row.currentEnd,
     });
-    expect(cancel).toHaveBeenCalledWith('sub_123');
+    expect(cancel).toHaveBeenCalledWith('sub_123', true);
     expect(tx.paymentSubscription.update).toHaveBeenCalledWith({
       where: { id: 'local_1' },
       data: expect.objectContaining({ status: 'active', cancelAtPeriodEnd: true }),
@@ -1211,11 +1219,11 @@ describe('payment services subscription cancellation', () => {
     expect(cancel).not.toHaveBeenCalled();
   });
 
-  it('rejects subscriptions without a current paid active period before contacting Razorpay', async () => {
+  it('rejects a checkout with no provider subscription before contacting Razorpay', async () => {
     const row = {
       ...activeSubscription(),
-      status: 'halted',
-      currentEnd: new Date(Date.now() + 60_000),
+      status: 'creating',
+      razorpaySubscriptionId: null,
     };
     const tx = {
       $executeRaw: vi.fn(),

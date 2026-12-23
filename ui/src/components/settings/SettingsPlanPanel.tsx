@@ -37,6 +37,8 @@ const PLAN_OPTIONS: readonly {
   },
 ];
 
+const ENDED_STATUSES = ['cancelled', 'completed', 'expired'];
+
 const getPlanLabel = (role: string): string => {
   if (role === 'ADMIN') return 'Admin access';
   return role === 'PREMIUM' ? 'Premium plan' : 'Free plan';
@@ -80,14 +82,18 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
   const [isConfirmingCancellation, setIsConfirmingCancellation] = useState(false);
   const subscription = billing.subscription ?? billing.createdSubscription;
   const checkoutUrl = safeRazorpayCheckoutUrl(subscription?.checkoutUrl);
+  // Whatever the role says, a live subscription may still charge, so it must be cancellable.
   const canCancel =
-    role === 'PREMIUM' && subscription?.status === 'active' && !subscription.cancelAtPeriodEnd;
+    Boolean(subscription) &&
+    !['creating', ...ENDED_STATUSES].includes(subscription?.status ?? '') &&
+    !subscription?.cancelAtPeriodEnd;
+  const isPaidCycleRunning = subscription?.status === 'active';
   const premiumEndDate = subscription?.currentPeriodEnd
     ? formatDate(subscription.currentPeriodEnd)
     : null;
+  // A checkout still being created can be started again; the server settles the abandoned one.
   const isSubscriptionInProgress =
-    Boolean(subscription) &&
-    !['cancelled', 'completed', 'expired'].includes(subscription?.status ?? '');
+    Boolean(subscription) && !['creating', ...ENDED_STATUSES].includes(subscription?.status ?? '');
 
   const renderUsage = () => {
     if (usage.isLoading) {
@@ -279,9 +285,9 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
             {isConfirmingCancellation ? (
               <div className="space-y-3" role="group" aria-label="Confirm cancellation">
                 <p className="text-xs leading-5 text-[var(--text)]">
-                  Cancellation takes effect at the end of the current paid period
-                  {premiumEndDate ? ` on ${premiumEndDate}` : ''}. Premium remains available until
-                  then.
+                  {isPaidCycleRunning
+                    ? `Cancellation takes effect at the end of the current paid period${premiumEndDate ? ` on ${premiumEndDate}` : ''}. Premium remains available until then.`
+                    : 'This subscription is not active, so cancellation takes effect immediately.'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -301,7 +307,7 @@ export const SettingsPlanPanel = (props: ISettingsPlanPanelProps) => {
                     onClick={() => setIsConfirmingCancellation(false)}
                     className="min-h-9 rounded-lg px-3 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
                   >
-                    Keep Premium
+                    {isPaidCycleRunning ? 'Keep Premium' : 'Keep subscription'}
                   </button>
                 </div>
               </div>

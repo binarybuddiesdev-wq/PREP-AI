@@ -112,7 +112,7 @@ describe('RazorpayProvider', () => {
       RAZORPAY_WEBHOOK_SECRET: 'webhook_secret',
     });
 
-    await provider.cancelSubscription('sub_123');
+    await provider.cancelSubscription('sub_123', true);
 
     expect(razorpayMocks.cancel).toHaveBeenCalledWith('sub_123', {
       cancel_at_cycle_end: true,

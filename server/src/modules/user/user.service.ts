@@ -124,7 +124,13 @@ export class UserService {
   private async hasCurrentSubscription(clerkUserId: string) {
     if (!this.config.get<string>('POSTGRESQL_URL')) return false;
     const count = await this.postgres.withTenantContext(clerkUserId, (tx) =>
-      tx.paymentSubscription.count({ where: currentSubscriptionWhere(clerkUserId) })
+      tx.paymentSubscription.count({
+        where: {
+          ...currentSubscriptionWhere(clerkUserId),
+          // A checkout the provider never confirmed cannot charge anyone.
+          NOT: { status: 'creating', razorpaySubscriptionId: null },
+        },
+      })
     );
     return count > 0;
   }

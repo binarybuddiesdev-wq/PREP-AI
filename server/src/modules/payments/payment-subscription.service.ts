@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { TPaymentPlanKey } from './razorpay-provider.js';
 import { isProviderStateUnknown } from './payment-provider-errors.js';
 import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -16,7 +17,7 @@ import { isValidPaymentIdempotencyKey } from './dto/create-subscription.schema.j
 import { PaymentEntitlementService } from './payment-entitlement.service.js';
 import { epochDate } from './payment-provider-values.js';
 import { toSubscriptionResponse } from './payment-responses.js';
-import { hasPaidAccess, normalizeProviderStatus } from './payment-state.js';
+import { normalizeProviderStatus } from './payment-state.js';
 import {
   currentSubscriptionWhere,
   inProgressSubscriptionWhere,
@@ -47,6 +48,10 @@ export class ProviderStateUnknownError extends Error {
   }
 }
 
+const ABANDONED_AFTER_MS = 60_000;
+const SETUP_PENDING_MESSAGE =
+  'Subscription setup is pending provider confirmation. Retry with the same Idempotency-Key.';
+
 @Injectable()
 export class PaymentSubscriptionService {
   constructor(
@@ -67,11 +72,24 @@ export class PaymentSubscriptionService {
       });
     }
 
+    try {
+      await this.settleAbandonedRequests(userId, idempotencyKey);
+    } catch (error) {
+      this.logger.error(
+        { userId, err: error },
+        'Could not settle an abandoned subscription request'
+      );
+      throw new ServiceUnavailableException(SETUP_PENDING_MESSAGE, { cause: error });
+    }
+
     const local = await this.reserveSubscriptionRequest(userId, input, idempotencyKey);
-    if (!local.created) return toSubscriptionResponse(local.row);
+    const isResumed = !local.created && (await this.claimAbandoned(userId, local.row.id));
+    if (!local.created && !isResumed) return toSubscriptionResponse(local.row);
 
     try {
-      const remote = await this.provider.createSubscription(userId, input.plan, idempotencyKey);
+      const existing = isResumed ? await this.findAtProvider(local.row) : undefined;
+      const remote =
+        existing ?? (await this.provider.createSubscription(userId, input.plan, idempotencyKey));
       const saved = await this.recordProviderSubscription(userId, local.row.id, remote);
       return toSubscriptionResponse(saved);
     } catch (error) {
@@ -79,10 +97,7 @@ export class PaymentSubscriptionService {
         { userId, idempotencyKey, err: error },
         'Razorpay subscription creation did not complete'
       );
-      throw new ServiceUnavailableException(
-        'Subscription setup is pending provider confirmation. Retry with the same Idempotency-Key.',
-        { cause: error }
-      );
+      throw new ServiceUnavailableException(SETUP_PENDING_MESSAGE, { cause: error });
     }
   }
 
@@ -181,6 +196,57 @@ export class PaymentSubscriptionService {
     await this.entitlement.projectUserEntitlement(userId, workerOperationId);
   }
 
+  // A request the provider never answered would otherwise block every later one.
+  private async settleAbandonedRequests(userId: string, currentKey: string) {
+    const rows = await runWithUserLock(this.postgres, { userId }, (tx) =>
+      tx.paymentSubscription.findMany({
+        where: {
+          userId,
+          status: 'creating',
+          razorpaySubscriptionId: null,
+          idempotencyKey: { not: currentKey },
+        },
+      })
+    );
+    for (const row of rows) {
+      if (!(await this.claimAbandoned(userId, row.id))) continue;
+      const remote = await this.findAtProvider(row);
+      if (remote) {
+        await this.recordProviderSubscription(userId, row.id, remote);
+        continue;
+      }
+      await runWithUserLock(this.postgres, { userId }, (tx) =>
+        tx.paymentSubscription.update({ where: { id: row.id }, data: { status: 'expired' } })
+      );
+    }
+  }
+
+  // Touching the row makes this caller its only owner until it looks abandoned again.
+  private async claimAbandoned(userId: string, localSubscriptionId: string) {
+    const { count } = await runWithUserLock(this.postgres, { userId }, (tx) =>
+      tx.paymentSubscription.updateMany({
+        where: {
+          id: localSubscriptionId,
+          userId,
+          status: 'creating',
+          razorpaySubscriptionId: null,
+          updatedAt: { lt: new Date(Date.now() - ABANDONED_AFTER_MS) },
+        },
+        data: { updatedAt: new Date() },
+      })
+    );
+    return count === 1;
+  }
+
+  private findAtProvider(row: PaymentSubscription) {
+    return this.provider.findSubscriptionByRequest({
+      userId: row.userId,
+      plan: row.planKey as TPaymentPlanKey,
+      idempotencyKey: row.idempotencyKey,
+      requestedAt: row.createdAt,
+    });
+  }
+
   private reserveSubscriptionRequest(
     userId: string,
     input: CreateSubscriptionInput,
@@ -258,12 +324,8 @@ export class PaymentSubscriptionService {
       if (subscription.cancelAtPeriodEnd) {
         return { kind: 'already-scheduled', response: toSubscriptionResponse(subscription) };
       }
-      if (
-        subscription.status !== 'active' ||
-        !subscription.razorpaySubscriptionId ||
-        !hasPaidAccess(subscription.status, subscription.currentStart, subscription.currentEnd)
-      ) {
-        throw new ConflictException('Only an active paid subscription can be cancelled');
+      if (!subscription.razorpaySubscriptionId) {
+        throw new ConflictException('Checkout is still being set up; try again shortly');
       }
       return { kind: 'cancellable', subscription };
     });
@@ -276,7 +338,13 @@ export class PaymentSubscriptionService {
     subscription: PaymentSubscription
   ): Promise<TSubscriptionResponse> {
     const { remote, status } = await this.requestProviderCancellation(userId, subscription);
-    return this.recordCancellation(userId, subscription.id, remote, status);
+    return this.recordCancellation({
+      userId,
+      localSubscriptionId: subscription.id,
+      remote,
+      status,
+      atCycleEnd: endsWithCycle(subscription),
+    });
   }
 
   private async requestProviderCancellation(
@@ -286,7 +354,10 @@ export class PaymentSubscriptionService {
     const providerSubscriptionId = subscription.razorpaySubscriptionId!;
     let remote: IRazorpaySubscription;
     try {
-      remote = await this.provider.cancelSubscription(providerSubscriptionId);
+      remote = await this.provider.cancelSubscription(
+        providerSubscriptionId,
+        endsWithCycle(subscription)
+      );
     } catch (cancelError) {
       // The provider may complete cancellation but lose the response. A fetch confirms that
       // ambiguous result without issuing another mutation.
@@ -295,8 +366,7 @@ export class PaymentSubscriptionService {
       const confirmedEnd = epochDate(remote.current_end) ?? subscription.currentEnd;
       const isCancellationConfirmed =
         normalizeProviderStatus(remote.status) === 'cancelled' &&
-        confirmedEnd !== null &&
-        confirmedEnd > new Date();
+        (!endsWithCycle(subscription) || (confirmedEnd !== null && confirmedEnd > new Date()));
       if (!isCancellationConfirmed) throw cancelError;
     }
 
@@ -308,19 +378,23 @@ export class PaymentSubscriptionService {
     return { remote, status };
   }
 
-  private recordCancellation(
-    userId: string,
-    localSubscriptionId: string,
-    remote: IRazorpaySubscription,
-    status: TCancelledProviderStatus
-  ): Promise<TSubscriptionResponse> {
+  private recordCancellation(input: {
+    userId: string;
+    localSubscriptionId: string;
+    remote: IRazorpaySubscription;
+    status: TCancelledProviderStatus;
+    atCycleEnd: boolean;
+  }): Promise<TSubscriptionResponse> {
+    const { userId, localSubscriptionId, remote, status, atCycleEnd } = input;
     return runWithUserLock(this.postgres, { userId }, async (tx) => {
       const current = await tx.paymentSubscription.findFirst({
         where: { id: localSubscriptionId, userId },
       });
       if (!current) throw new NotFoundException('No current subscription was found');
       // A concurrent request already recorded this cancellation after its own provider call.
-      if (current.cancelAtPeriodEnd) return toSubscriptionResponse(current);
+      if (current.cancelAtPeriodEnd || current.status === 'cancelled') {
+        return toSubscriptionResponse(current);
+      }
 
       const saved = await tx.paymentSubscription.update({
         where: { id: current.id },
@@ -328,7 +402,7 @@ export class PaymentSubscriptionService {
           status,
           currentStart: epochDate(remote.current_start) ?? current.currentStart,
           currentEnd: epochDate(remote.current_end) ?? current.currentEnd,
-          cancelAtPeriodEnd: true,
+          cancelAtPeriodEnd: atCycleEnd,
         },
       });
       await appendAuditLog(asAuditLogClient(tx), {
@@ -344,6 +418,9 @@ export class PaymentSubscriptionService {
     });
   }
 }
+
+// Only an active subscription has a paid cycle to run out; anything else is cancelled at once.
+const endsWithCycle = (subscription: { status: string }) => subscription.status === 'active';
 
 function assertProviderSubscriptionIdentity(
   remote: IRazorpaySubscription,

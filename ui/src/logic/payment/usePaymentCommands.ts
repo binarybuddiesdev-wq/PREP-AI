@@ -43,7 +43,11 @@ export const usePaymentCommands = () => {
       if (!isLoaded || !isSignedIn || !userId) throw new Error('Sign in to manage your plan.');
       return (await cancelCurrentSubscription(api)).data;
     },
-    onSuccess: invalidatePlanState,
+    onSuccess: async () => {
+      // The finished checkout must not stand in for a subscription or block a new one.
+      create.reset();
+      await invalidatePlanState();
+    },
   });
 
   return { create, cancel };

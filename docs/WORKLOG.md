@@ -1638,3 +1638,10 @@ session`, then passed after the label correction. TheoryFeedback passes
   Razorpay events are acknowledged (M12), signature failures are counted (R14)
   and the API role can no longer delete charges or refunds (R37). Open in this
   batch: H4, H15, R6, M11, M13, R13, Q1, Q3.
+- A checkout the provider never answered is now looked up and adopted or
+  expired (H4), and any live subscription can be cancelled (R6). Both are tested
+  against a faked Razorpay only; verify with a test account before launch.
+- Required status checks: replace "Lint & Format Check", "Server Unit Tests" and
+  "UI Unit Tests" with "Gate". The image jobs are now "Build image (server)",
+  "Build image (ui)", "Verify", "Publish image (server)" and
+  "Publish image (ui)".

@@ -192,4 +192,38 @@ describe('SettingsPlanPanel', () => {
     await user.click(screen.getByRole('button', { name: /retry usage/i }));
     expect(props.usage.onRetry).toHaveBeenCalledOnce();
   });
+
+  it.each(['created', 'authenticated', 'pending', 'halted', 'paused'] as const)(
+    'offers cancellation of a %s subscription whatever the role',
+    async (status) => {
+      const user = userEvent.setup();
+      render(
+        <SettingsPlanPanel
+          {...makeProps({
+            billing: { ...makeProps().billing, subscription: { ...activeSubscription, status } },
+          })}
+        />
+      );
+
+      await user.click(screen.getByRole('button', { name: /cancel subscription/i }));
+
+      expect(screen.getByText(/takes effect immediately/i)).toBeVisible();
+    }
+  );
+
+  it('lets a user start again when a checkout is stuck being created', () => {
+    render(
+      <SettingsPlanPanel
+        {...makeProps({
+          billing: {
+            ...makeProps().billing,
+            subscription: { ...activeSubscription, status: 'creating' },
+          },
+        })}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Upgrade to Premium' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
+  });
 });
