@@ -226,6 +226,18 @@ describe('Razorpay subscription persistence and role projection', () => {
       await service.reconcilePendingPayments();
       await expect(
         database!.mongo.user.findUnique({ where: { clerkUserId: userId } })
+      ).resolves.toMatchObject({ role: 'PREMIUM' });
+
+      await database!.postgresProvider.withTenantContext(userId, (tx) =>
+        tx.paymentSubscription.update({
+          where: { id: started.id },
+          data: { currentEnd: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+        })
+      );
+      fetchSubscription.mockRejectedValueOnce(new Error('Razorpay unavailable'));
+      await service.reconcilePendingPayments();
+      await expect(
+        database!.mongo.user.findUnique({ where: { clerkUserId: userId } })
       ).resolves.toMatchObject({ role: 'USER' });
       fetchSubscription.mockResolvedValue({
         ...remote,

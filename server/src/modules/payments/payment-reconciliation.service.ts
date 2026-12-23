@@ -6,7 +6,10 @@ import { JobQueueService } from '@/common/jobs/job-queue.service.js';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { RECONCILE_JOB_NAME, RECONCILIATION_BATCH_SIZE } from './payment.constants.js';
 import { PaymentEntitlementService } from './payment-entitlement.service.js';
-import { PaymentSubscriptionService } from './payment-subscription.service.js';
+import {
+  PaymentSubscriptionService,
+  ProviderStateUnknownError,
+} from './payment-subscription.service.js';
 
 @Injectable()
 export class PaymentReconciliationService {
@@ -89,7 +92,10 @@ export class PaymentReconciliationService {
           subscription.id
         );
       } catch (error) {
-        await this.projectEntitlementAfterFailedSync(subscription);
+        await this.projectEntitlementAfterFailedSync(
+          subscription,
+          error instanceof ProviderStateUnknownError
+        );
         this.logger.warn(
           { subscriptionId: subscription.id, err: error },
           'Expired payment reconciliation failed'
@@ -98,12 +104,16 @@ export class PaymentReconciliationService {
     }
   }
 
-  private async projectEntitlementAfterFailedSync(subscription: {
-    id: string;
-    user_id: string;
-  }): Promise<void> {
+  private async projectEntitlementAfterFailedSync(
+    subscription: { id: string; user_id: string },
+    providerUnreachable: boolean
+  ): Promise<void> {
     try {
-      await this.entitlement.projectUserEntitlement(subscription.user_id, subscription.id);
+      await this.entitlement.projectUserEntitlement(
+        subscription.user_id,
+        subscription.id,
+        providerUnreachable ? subscription.id : undefined
+      );
     } catch (projectionError) {
       this.logger.error(
         { subscriptionId: subscription.id, err: projectionError },

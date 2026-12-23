@@ -39,6 +39,13 @@ const SUBSCRIPTIONS_NOT_CONFIGURED_MESSAGE =
 // after a newer one.
 const PROVIDER_SYNC_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 45_000 };
 
+/** The provider did not answer, so the subscription's real state is unknown. */
+export class ProviderStateUnknownError extends Error {
+  constructor(cause: unknown) {
+    super('Payment provider state could not be fetched', { cause });
+  }
+}
+
 @Injectable()
 export class PaymentSubscriptionService {
   constructor(
@@ -150,7 +157,11 @@ export class PaymentSubscriptionService {
         if (!subscription.razorpaySubscriptionId) {
           throw new Error('Payment subscription has no provider subscription ID');
         }
-        const remote = await this.provider.fetchSubscription(subscription.razorpaySubscriptionId);
+        const remote = await this.provider
+          .fetchSubscription(subscription.razorpaySubscriptionId)
+          .catch((error: unknown) => {
+            throw new ProviderStateUnknownError(error);
+          });
         assertProviderSubscriptionIdentity(remote, subscription, userId);
 
         const remoteEnd = epochDate(remote.current_end) ?? subscription.currentEnd;

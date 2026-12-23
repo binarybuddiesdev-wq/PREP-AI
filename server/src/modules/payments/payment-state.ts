@@ -1,3 +1,6 @@
+// How long a renewal may outlast its period while the provider cannot be asked about it.
+export const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
+
 const KNOWN_PROVIDER_STATUSES = new Set([
   'created',
   'authenticated',
@@ -20,15 +23,20 @@ export function hasPaidAccess(
   currentStart: Date | null,
   currentEnd: Date | null,
   now = new Date(),
-  cancelAtPeriodEnd = false
+  cancelAtPeriodEnd = false,
+  providerUnreachable = false
 ): boolean {
   const normalizedStatus = normalizeProviderStatus(status);
+  const graceMs =
+    providerUnreachable && normalizedStatus === 'active' && !cancelAtPeriodEnd
+      ? RENEWAL_GRACE_MS
+      : 0;
   return (
     (normalizedStatus === 'active' || (normalizedStatus === 'cancelled' && cancelAtPeriodEnd)) &&
     currentStart !== null &&
     currentEnd !== null &&
     currentStart <= now &&
-    currentEnd > now
+    currentEnd.getTime() + graceMs > now.getTime()
   );
 }
 

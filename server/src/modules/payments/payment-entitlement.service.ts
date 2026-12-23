@@ -18,20 +18,31 @@ export class PaymentEntitlementService {
     private readonly postgres: PrismaPostgresqlService
   ) {}
 
-  async projectUserEntitlement(userId: string, workerOperationId?: string): Promise<void> {
+  async projectUserEntitlement(
+    userId: string,
+    workerOperationId?: string,
+    unreachableSubscriptionId?: string
+  ): Promise<void> {
     await runWithUserLock(this.postgres, { userId, workerOperationId }, async (tx) => {
-      const projection = await this.calculateProjection(userId, tx);
+      const projection = await this.calculateProjection(userId, tx, unreachableSubscriptionId);
       await this.applyProjection(userId, projection, tx);
     });
   }
 
   private async calculateProjection(
     userId: string,
-    tx: Prisma.TransactionClient
+    tx: Prisma.TransactionClient,
+    unreachableSubscriptionId?: string
   ): Promise<IEntitlementProjection> {
     const subscriptions = await tx.paymentSubscription.findMany({
       where: { userId },
-      select: { status: true, currentStart: true, currentEnd: true, cancelAtPeriodEnd: true },
+      select: {
+        id: true,
+        status: true,
+        currentStart: true,
+        currentEnd: true,
+        cancelAtPeriodEnd: true,
+      },
     });
     const now = new Date();
     const hasPaid = subscriptions.some((subscription) =>
@@ -40,7 +51,8 @@ export class PaymentEntitlementService {
         subscription.currentStart,
         subscription.currentEnd,
         now,
-        subscription.cancelAtPeriodEnd
+        subscription.cancelAtPeriodEnd,
+        subscription.id === unreachableSubscriptionId
       )
     );
     const latestPeriodEnd = subscriptions
