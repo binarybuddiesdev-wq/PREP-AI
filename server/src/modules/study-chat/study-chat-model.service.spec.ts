@@ -53,7 +53,7 @@ describe('StudyChatModelService', () => {
     };
     logger = { warn: vi.fn() };
     chatWithFailover.mockImplementation(async (call, onFailover) => {
-      const result = await call('groq');
+      const result = await call('groq', new AbortController().signal);
       await onFailover('nvidia', 'groq');
       return result;
     });
@@ -82,6 +82,7 @@ describe('StudyChatModelService', () => {
         expect.objectContaining({ id: 'prompt-injection-detector', provider: 'groq' }),
       ],
       modelSettings: { maxOutputTokens: 1_500 },
+      abortSignal: expect.any(AbortSignal),
     });
     const processor = (
       agent.generate.mock.calls[0]?.[1] as {
@@ -139,8 +140,10 @@ describe('StudyChatModelService', () => {
 
   it('blocks a flagged turn and stops provider failover from generating an answer', async () => {
     chatWithFailover.mockImplementationOnce(async (call) => {
-      await expect(call('nvidia')).rejects.toThrow('Blocked by safety check');
-      return call('groq');
+      await expect(call('nvidia', new AbortController().signal)).rejects.toThrow(
+        'Blocked by safety check'
+      );
+      return call('groq', new AbortController().signal);
     });
     agent.generate.mockImplementation(async (_messages, options) => {
       const processor = (
@@ -160,7 +163,9 @@ describe('StudyChatModelService', () => {
   });
 
   it('fails closed when the prompt-injection detector cannot assess the turn', async () => {
-    chatWithFailover.mockImplementationOnce(async (call) => call('groq'));
+    chatWithFailover.mockImplementationOnce(async (call) =>
+      call('groq', new AbortController().signal)
+    );
     agent.generate.mockRejectedValueOnce(new Error('Prompt injection detection failed'));
 
     await expect(
@@ -178,10 +183,10 @@ describe('StudyChatModelService', () => {
       controller.signal
     );
 
-    expect(agent.generate).toHaveBeenCalledWith(
-      [{ role: 'user', content: 'Explain queues' }],
-      expect.objectContaining({ abortSignal: controller.signal })
-    );
+    const [, options] = agent.generate.mock.calls[0] as [unknown, { abortSignal: AbortSignal }];
+    expect(options.abortSignal.aborted).toBe(false);
+    controller.abort();
+    expect(options.abortSignal.aborted).toBe(true);
   });
 
   it('fails when the model returns an empty response', async () => {
@@ -199,9 +204,9 @@ describe('StudyChatModelService', () => {
       .mockResolvedValueOnce({ text: 'Fallback study coach answer' });
     chatWithFailover.mockImplementationOnce(async (call) => {
       try {
-        return await call('nvidia');
+        return await call('nvidia', new AbortController().signal);
       } catch {
-        return call('groq');
+        return call('groq', new AbortController().signal);
       }
     });
 

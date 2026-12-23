@@ -35,6 +35,8 @@ import {
 } from './tech-expert.types.js';
 
 const MAX_OUTPUT_TOKENS = 2_048;
+// One per provider: failover makes a second billed call.
+const MAX_ATTEMPTS = 2;
 const PROMPT_OVERHEAD_TOKENS = 256;
 const QUESTIONS_PER_MINUTE = 10;
 
@@ -55,16 +57,21 @@ export class TechExpertService {
     let injectionDetected = false;
     const providerQuestion = redactPersonalInformation(payload.question);
     const budget = await this.reserveBudget(userId, providerQuestion);
+    // A call that reports nothing is charged in full.
+    const attemptEstimate = budget.inputTokens + MAX_OUTPUT_TOKENS;
+    let spentTokens = 0;
     try {
       this.logger.log('Tech Expert question received');
 
       const agent = mastra.getAgent('techExpertAgent');
       const response = await chatWithFailover(
-        async (provider) => {
+        async (provider, signal) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
+          let charged = false;
           try {
             const generated = await agent.generate(JSON.stringify({ question: providerQuestion }), {
               model: getModel(provider),
+              abortSignal: signal,
               modelSettings: { maxOutputTokens: MAX_OUTPUT_TOKENS },
               inputProcessors: [
                 createPromptInjectionGuard(provider, ({ flagged }) => {
@@ -74,9 +81,13 @@ export class TechExpertService {
               // No fallback: a placeholder would reach the user as a real answer.
               structuredOutput: { schema: techAnswerSchema, jsonPromptInjection: true },
             });
+            const usage = await readTotalTokens(generated.usage);
+            spentTokens += usage === undefined ? attemptEstimate : usage + budget.guardTokens;
+            charged = true;
             if (!generated.object) throw new Error('No structured answer was returned');
             return generated;
           } catch (error) {
+            if (!charged) spentTokens += attemptEstimate;
             if (injectionDetected) throw new PromptInjectionBlockedError();
             throw error;
           }
@@ -85,11 +96,6 @@ export class TechExpertService {
         (provider, fallback, duration) =>
           this.metrics.recordMastraAgentDuration('tech_expert', provider, fallback, duration)
       );
-
-      const usedTokens = await readTotalTokens(response.usage);
-      if (usedTokens !== undefined) {
-        await this.settleBudget(budget.reservation, usedTokens + budget.guardTokens);
-      }
 
       const answer = response.object as TechAnswer;
 
@@ -112,6 +118,9 @@ export class TechExpertService {
       }
       // The provider's own message is logged by the filter and never sent to the caller.
       throw new ServiceUnavailableException(TECH_EXPERT_UNAVAILABLE, { cause: error });
+    } finally {
+      // Nothing spent means no provider was called; the reservation then stands.
+      if (spentTokens > 0) await this.settleBudget(budget.reservation, spentTokens);
     }
   }
 
@@ -127,11 +136,13 @@ export class TechExpertService {
     const budget = await this.reserveBudget(userId, providerQuestion);
     let answerBytes = 0;
     let streamUsage: unknown;
+    let attempts = 0;
 
     try {
       const chunks = streamWithFailover(
         async (provider) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
+          attempts += 1;
           try {
             const result = await agent.stream(JSON.stringify({ question: providerQuestion }), {
               model: getModel(provider),
@@ -164,7 +175,11 @@ export class TechExpertService {
         reportedTokens === undefined
           ? budget.inputTokens + Math.min(answerBytes, MAX_OUTPUT_TOKENS)
           : reportedTokens + budget.guardTokens;
-      await this.settleBudget(budget.reservation, usedTokens);
+      const failedAttempts = Math.max(0, attempts - 1);
+      await this.settleBudget(
+        budget.reservation,
+        usedTokens + failedAttempts * (budget.inputTokens + MAX_OUTPUT_TOKENS)
+      );
     } catch (error: unknown) {
       if (injectionDetected || error instanceof PromptInjectionBlockedError) {
         this.logger.warn('Tech Expert streaming request blocked by the prompt-injection guard');
@@ -198,7 +213,7 @@ export class TechExpertService {
     const reservation = await this.tokenBudget.reserve(
       userId,
       randomUUID(),
-      inputTokens + MAX_OUTPUT_TOKENS
+      (inputTokens + MAX_OUTPUT_TOKENS) * MAX_ATTEMPTS
     );
     if (!reservation.allowed) {
       throw new HttpException(

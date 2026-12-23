@@ -91,6 +91,30 @@ export function getModel(
   return provider.chat(modelName ?? defaultModel[name]());
 }
 
+// A provider that accepts the request and then stalls raises no error, so failover needs a limit.
+export const PROVIDER_TIMEOUT_MS = 45_000;
+
+async function withinTimeLimit<T>(
+  work: Promise<T>,
+  controller: AbortController,
+  timeoutMs: number
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`LLM provider did not answer within ${timeoutMs} ms`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Run a chat completion with automatic failover. If the primary provider
  * throws (auth error, 429 rate limit, 5xx, network), try the other one.
@@ -100,13 +124,14 @@ export function getModel(
  * `getModel()` so the agent keeps the same model across a conversation.
  */
 export async function chatWithFailover<T>(
-  fn: (provider: ProviderName) => Promise<T>,
+  fn: (provider: ProviderName, signal: AbortSignal) => Promise<T>,
   onFailover?: (from: ProviderName, to: ProviderName) => void | Promise<void>,
   onAttempt?: (
     provider: ProviderName,
     fallback: boolean,
     durationSeconds: number
-  ) => void | Promise<void>
+  ) => void | Promise<void>,
+  timeoutMs = PROVIDER_TIMEOUT_MS
 ): Promise<T> {
   const errors: unknown[] = [];
   let previousProvider: ProviderName | undefined;
@@ -126,7 +151,8 @@ export async function chatWithFailover<T>(
     if (!hasKey(name)) continue;
     const startedAt = performance.now();
     try {
-      const result = await fn(name);
+      const controller = new AbortController();
+      const result = await withinTimeLimit(fn(name, controller.signal), controller, timeoutMs);
       if (previousProvider && onFailover) {
         try {
           void Promise.resolve(onFailover(previousProvider, name)).catch(() => undefined);
@@ -170,7 +196,7 @@ export async function chatWithFailover<T>(
  * different model responses together, so a later failure is terminal.
  */
 export async function* streamWithFailover<T>(
-  fn: (provider: ProviderName) => Promise<AsyncIterable<T>>,
+  fn: (provider: ProviderName, signal: AbortSignal) => Promise<AsyncIterable<T>>,
   onFailover?: (from: ProviderName, to: ProviderName) => void | Promise<void>,
   onAttempt?: (
     provider: ProviderName,
@@ -201,8 +227,17 @@ export async function* streamWithFailover<T>(
     let failoverRecorded = false;
 
     try {
-      const stream = await fn(name);
-      for await (const chunk of stream) {
+      // Only the wait for the first chunk is limited: a long answer may keep streaming.
+      const controller = new AbortController();
+      const stream = await withinTimeLimit(
+        fn(name, controller.signal),
+        controller,
+        PROVIDER_TIMEOUT_MS
+      );
+      const iterator = stream[Symbol.asyncIterator]();
+      let next = await withinTimeLimit(iterator.next(), controller, PROVIDER_TIMEOUT_MS);
+      for (; !next.done; next = await iterator.next()) {
+        const chunk = next.value;
         emitted = true;
         if (previousProvider && onFailover && !failoverRecorded) {
           failoverRecorded = true;

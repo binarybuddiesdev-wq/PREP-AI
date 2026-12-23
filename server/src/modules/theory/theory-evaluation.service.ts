@@ -107,7 +107,7 @@ export class TheoryEvaluationService {
     };
     try {
       providerResult = await chatWithFailover(
-        async (provider) => {
+        async (provider, signal) => {
           if (budgetExceeded || budgetUnavailable || injectionDetected) {
             if (injectionDetected) throw new PromptInjectionBlockedError();
             throw new Error('Theory AI token budget reservation is unavailable');
@@ -129,6 +129,7 @@ export class TheoryEvaluationService {
           }
           const response = await agent.generate(prompt, {
             model: getModel(provider),
+            abortSignal: signal,
             instructions: currentTheoryEvaluatorPrompt.instructions,
             inputProcessors: [
               createPromptInjectionGuard(provider, ({ flagged }) => {

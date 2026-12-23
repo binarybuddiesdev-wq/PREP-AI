@@ -112,7 +112,7 @@ export class CodingReviewService {
     let generated: { result: ICodingReviewResult; provider: 'nvidia' | 'groq' };
     try {
       generated = await chatWithFailover(
-        async (provider) => {
+        async (provider, signal) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
           if (budgetExceeded || budgetUnavailable) {
             throw new Error('Coding review AI token budget reservation unavailable');
@@ -134,6 +134,7 @@ export class CodingReviewService {
           }
           const response = await agent.generate(prompt, {
             model: getModel(provider),
+            abortSignal: signal,
             inputProcessors: [
               createPromptInjectionGuard(provider, ({ flagged }) => {
                 if (flagged) injectionDetected = true;

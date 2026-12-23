@@ -325,4 +325,27 @@ describe('TechExpertService', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(mockGenerate).toHaveBeenCalledTimes(2);
   });
+
+  it('should charge for a failed attempt as well as the one that answered', async () => {
+    mockGenerate
+      .mockResolvedValueOnce({ object: undefined, text: 'x', usage: { totalTokens: 900 } })
+      .mockResolvedValueOnce({ object: mockAnswer, text: '{}', usage: { totalTokens: 100 } });
+
+    await service.askQuestion('user_1', { question: 'Explain REST' });
+
+    const [, , reserved] = budget.reserve.mock.calls[0] as [string, string, number];
+    const settled = budget.settle.mock.calls[0]?.[1] as number;
+    expect(settled).toBeGreaterThan(1_000);
+    expect(settled).toBeLessThanOrEqual(reserved);
+  });
+
+  it('should still charge when every attempt fails', async () => {
+    mockGenerate.mockRejectedValue(new Error('down'));
+
+    await expect(
+      service.askQuestion('user_1', { question: 'Explain REST' })
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(budget.settle).toHaveBeenCalledWith({ allowed: true }, expect.any(Number));
+  });
 });

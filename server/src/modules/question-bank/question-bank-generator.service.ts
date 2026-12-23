@@ -35,6 +35,8 @@ export interface ICodingGenerationRequest {
   existingQuestionFingerprints?: ReadonlySet<string>;
 }
 
+const LARGE_GENERATION_TIMEOUT_MS = 120_000;
+
 @Injectable()
 export class QuestionBankGeneratorService {
   constructor(private readonly metrics: MetricsService) {}
@@ -93,15 +95,17 @@ ${JSON.stringify({ prompts: input.existingPrompts.slice(-100), slugs: input.exis
     const maxOutputTokens = Math.min(8_192, count * (kind === 'theory' ? 500 : 2_500));
     const agent = mastra.getAgent('questionBankAgent');
     return chatWithFailover(
-      (provider) =>
+      (provider, signal) =>
         agent.generate(prompt, {
           model: getModel(provider),
+          abortSignal: signal,
           modelSettings: { maxOutputTokens },
           structuredOutput: { schema, jsonPromptInjection: true },
         }),
       (from, to) => this.metrics.recordProviderFailover(from, to),
       (provider, fallback, duration) =>
-        this.metrics.recordMastraAgentDuration('question_bank', provider, fallback, duration)
+        this.metrics.recordMastraAgentDuration('question_bank', provider, fallback, duration),
+      LARGE_GENERATION_TIMEOUT_MS
     ) as Promise<{ object: unknown }>;
   }
 

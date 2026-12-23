@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   chatWithFailover,
   defaultModel,
   getModel,
   pickProvider,
+  PROVIDER_TIMEOUT_MS,
   streamWithFailover,
 } from './providers.js';
 
@@ -297,5 +298,52 @@ describe('streamWithFailover', () => {
     expect(output).toEqual([]);
     expect(failover).toHaveBeenCalledWith('nvidia', 'groq');
     expect(attempt).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('provider time limits', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv('LLM_PROVIDER', '');
+    vi.stubEnv('NVIDIA_API_KEY', 'nvidia-test-key');
+    vi.stubEnv('GROQ_API_KEY', 'groq-test-key');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  const stalled = () => new Promise<never>(() => undefined);
+
+  it('should abort a stalled provider and use the other one', async () => {
+    const signals: AbortSignal[] = [];
+    const result = chatWithFailover(async (provider, signal) => {
+      signals.push(signal);
+      return provider === 'nvidia' ? stalled() : 'answered';
+    });
+
+    await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS);
+
+    await expect(result).resolves.toBe('answered');
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true, false]);
+  });
+
+  it('should fail over a stream that never produces its first chunk', async () => {
+    async function* answer(provider: string) {
+      if (provider === 'nvidia') await stalled();
+      yield 'answered';
+    }
+    const chunks: string[] = [];
+    const read = (async () => {
+      for await (const chunk of streamWithFailover(async (provider) => answer(provider))) {
+        chunks.push(chunk);
+      }
+    })();
+
+    await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS);
+    await read;
+
+    expect(chunks).toEqual(['answered']);
   });
 });

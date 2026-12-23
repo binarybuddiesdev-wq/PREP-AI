@@ -44,6 +44,8 @@ export class PdfAiTokenBudgetExceededError extends Error {
   }
 }
 
+const LARGE_GENERATION_TIMEOUT_MS = 120_000;
+
 @Injectable()
 export class PdfQuestionGeneratorService {
   constructor(
@@ -74,7 +76,7 @@ ${JSON.stringify(references)}
     let response: Awaited<ReturnType<typeof agent.generate>>;
     try {
       ({ response } = await chatWithFailover(
-        async (provider) => {
+        async (provider, signal) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
           if (budgetExceeded || budgetUnavailable) {
             throw new Error('PDF question-generation token reservation unavailable');
@@ -96,6 +98,7 @@ ${JSON.stringify(references)}
           }
           const generated = await agent.generate(prompt, {
             model: getModel(provider),
+            abortSignal: signal,
             inputProcessors: [
               createPromptInjectionGuard(provider, ({ flagged }) => {
                 if (flagged) injectionDetected = true;
@@ -125,7 +128,8 @@ ${JSON.stringify(references)}
             provider,
             fallback,
             duration
-          )
+          ),
+        LARGE_GENERATION_TIMEOUT_MS
       ));
     } catch (error) {
       if (injectionDetected || error instanceof PromptInjectionBlockedError) {

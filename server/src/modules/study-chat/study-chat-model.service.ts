@@ -74,7 +74,7 @@ export class StudyChatModelService {
     let response: Awaited<ReturnType<typeof this.agent.generate>>;
     try {
       response = await chatWithFailover(
-        async (provider) => {
+        async (provider, attemptSignal) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
           const generated = await this.agent.generate(providerMessages, {
             model: getModel(provider),
@@ -84,7 +84,7 @@ export class StudyChatModelService {
               }),
             ],
             modelSettings: { maxOutputTokens: 1_500 },
-            ...(signal ? { abortSignal: signal } : {}),
+            abortSignal: signal ? AbortSignal.any([signal, attemptSignal]) : attemptSignal,
           });
           if (injectionDetected) throw new PromptInjectionBlockedError();
           if (!generated.text.trim()) {
