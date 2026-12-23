@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ISettingsFormValues } from '@/core';
 import { SettingsPracticePreferencesPanel } from './SettingsPracticePreferencesPanel';
@@ -21,6 +21,13 @@ const values: ISettingsFormValues = {
   newQuestionsAlert: false,
   streakMilestoneAlerts: true,
   emailDigest: false,
+};
+
+// The listbox opens and closes asynchronously; a second select opened too early finds nothing.
+const chooseOption = async (user: UserEvent, select: string, option: string) => {
+  await user.click(screen.getByRole('combobox', { name: select }));
+  await user.click(await screen.findByRole('option', { name: option }));
+  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
 };
 
 describe('SettingsPracticePreferencesPanel', () => {
@@ -60,8 +67,7 @@ describe('SettingsPracticePreferencesPanel', () => {
       <SettingsPracticePreferencesPanel values={values} isSaving={false} onChange={onChange} />
     );
 
-    await user.click(screen.getByRole('combobox', { name: 'Default Difficulty' }));
-    await user.click(screen.getByRole('option', { name: 'Senior' }));
+    await chooseOption(user, 'Default Difficulty', 'Senior');
 
     expect(onChange).toHaveBeenCalledWith({ ...values, defaultDifficulty: 'Senior' });
   });
@@ -73,12 +79,10 @@ describe('SettingsPracticePreferencesPanel', () => {
       <SettingsPracticePreferencesPanel values={values} isSaving={false} onChange={onChange} />
     );
 
-    await user.click(screen.getByRole('combobox', { name: 'Session Length' }));
-    await user.click(screen.getByRole('option', { name: '15 questions' }));
+    await chooseOption(user, 'Session Length', '15 questions');
     expect(onChange).toHaveBeenLastCalledWith({ ...values, sessionLength: 15 });
 
-    await user.click(screen.getByRole('combobox', { name: 'Timer per Question' }));
-    await user.click(screen.getByRole('option', { name: 'No timer' }));
+    await chooseOption(user, 'Timer per Question', 'No timer');
     expect(onChange).toHaveBeenLastCalledWith({ ...values, timerPerQuestion: 0 });
   });
 
