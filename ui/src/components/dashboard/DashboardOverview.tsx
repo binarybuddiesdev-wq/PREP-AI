@@ -144,7 +144,7 @@ export const DashboardOverview = (props: IDashboardOverviewProps) => {
             <X aria-hidden="true" className="size-4" />
           </button>
           <h2 className="mb-3 pr-10 text-base font-semibold text-[var(--text-h)]">
-            Welcome to PrepAI {WAVING_HAND} Complete your setup to personalize your practice
+            Welcome to PrepAI {WAVING_HAND} Complete your setup to start practising
           </h2>
           {getPanelContent(
             settingsStatus,

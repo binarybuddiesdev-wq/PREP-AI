@@ -1,5 +1,7 @@
 export const ROUTES = {
   root: '/',
+  privacy: '/privacy',
+  terms: '/terms',
   signIn: '/sign-in',
   signUp: '/sign-up',
   dashboard: '/dashboard',

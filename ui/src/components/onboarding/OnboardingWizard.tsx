@@ -67,9 +67,7 @@ export const OnboardingWizard = (props: IOnboardingWizardProps) => {
           >
             Let’s set up your profile
           </h1>
-          <p className="mt-1 text-sm text-[var(--dim)]">
-            This helps us personalize your interview prep experience.
-          </p>
+          <p className="mt-1 text-sm text-[var(--dim)]">A few details to set up your account.</p>
         </header>
 
         <ol
@@ -119,7 +117,7 @@ export const OnboardingWizard = (props: IOnboardingWizardProps) => {
                 Tell us about your target role
               </h2>
               <p className="mt-1 text-sm text-[var(--dim)]">
-                We&apos;ll tailor questions to match your interview goals.
+                Saved to your profile. You choose topics and difficulty when you practise.
               </p>
 
               <div className="onboarding-fields mt-3 space-y-2">

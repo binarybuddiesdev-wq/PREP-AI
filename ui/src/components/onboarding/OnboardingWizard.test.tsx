@@ -48,7 +48,7 @@ describe('OnboardingWizard', () => {
     expect(screen.getByRole('combobox', { name: 'Target Role' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Experience Level' })).toBeInTheDocument();
     expect(
-      screen.getByText("We'll tailor questions to match your interview goals.")
+      screen.getByText('Saved to your profile. You choose topics and difficulty when you practise.')
     ).toBeInTheDocument();
     expect(screen.queryByText(/tailor questions for your target role/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();

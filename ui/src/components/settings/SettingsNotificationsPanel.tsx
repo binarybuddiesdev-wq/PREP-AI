@@ -37,34 +37,6 @@ export const SettingsNotificationsPanel = (props: ISettingsNotificationsPanelPro
           disabled={isSaving}
           onChange={(dailyReminder) => onChange({ ...values, dailyReminder })}
         />
-        <SettingsToggle
-          label="Weekly Progress Report"
-          description="Receive a summary every Sunday"
-          checked={values.weeklyProgressReport}
-          disabled={isSaving}
-          onChange={(weeklyProgressReport) => onChange({ ...values, weeklyProgressReport })}
-        />
-        <SettingsToggle
-          label="New Questions Alert"
-          description="Notify when new questions are added"
-          checked={values.newQuestionsAlert}
-          disabled={isSaving}
-          onChange={(newQuestionsAlert) => onChange({ ...values, newQuestionsAlert })}
-        />
-        <SettingsToggle
-          label="Streak Milestone Alerts"
-          description="Celebrate when you hit 7, 14, 30 day streaks"
-          checked={values.streakMilestoneAlerts}
-          disabled={isSaving}
-          onChange={(streakMilestoneAlerts) => onChange({ ...values, streakMilestoneAlerts })}
-        />
-        <SettingsToggle
-          label="Email Digest"
-          description="Weekly email with your performance summary"
-          checked={values.emailDigest}
-          disabled={isSaving}
-          onChange={(emailDigest) => onChange({ ...values, emailDigest })}
-        />
       </div>
     </div>
   );

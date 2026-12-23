@@ -28,34 +28,18 @@ describe('SettingsNotificationsPanel', () => {
     render(<SettingsNotificationsPanel values={values} isSaving onChange={vi.fn()} />);
 
     expect(screen.getByRole('switch', { name: 'Daily Practice Reminder' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Weekly Progress Report' })).toBeDisabled();
     expect(screen.getByLabelText('Reminder time')).toHaveValue('19:00');
     expect(screen.getByLabelText('Reminder time')).toBeDisabled();
     expect(screen.getByRole('textbox', { name: 'Time zone' })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: 'Time zone' })).toHaveValue('Asia/Kolkata');
   });
 
-  it('renders and updates all notification preference switches', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SettingsNotificationsPanel values={values} isSaving={false} onChange={onChange} />);
+  it('offers only the reminder, the one notification that is sent', () => {
+    render(<SettingsNotificationsPanel values={values} isSaving={false} onChange={vi.fn()} />);
 
-    const weeklyReport = screen.getByRole('switch', { name: 'Weekly Progress Report' });
-    expect(weeklyReport).toHaveAttribute('aria-checked', 'true');
-    await user.click(weeklyReport);
-    expect(onChange).toHaveBeenLastCalledWith({ ...values, weeklyProgressReport: false });
-    expect(screen.getByRole('switch', { name: 'New Questions Alert' })).toHaveAttribute(
-      'aria-checked',
-      'false'
-    );
-    expect(screen.getByRole('switch', { name: 'Streak Milestone Alerts' })).toHaveAttribute(
-      'aria-checked',
-      'true'
-    );
-    expect(screen.getByRole('switch', { name: 'Email Digest' })).toHaveAttribute(
-      'aria-checked',
-      'false'
-    );
+    expect(screen.getAllByRole('switch')).toEqual([
+      screen.getByRole('switch', { name: 'Daily Practice Reminder' }),
+    ]);
   });
 
   it('reports reminder opt-in changes', async () => {

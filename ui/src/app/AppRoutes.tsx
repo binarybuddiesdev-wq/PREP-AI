@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
-import { ROUTES } from '@/core';
+import { LEGAL_DRAFTS_ENABLED, PRIVACY_DRAFT, ROUTES, TERMS_DRAFT } from '@/core';
 import { LoadingScreen } from '@/components/layout';
 import { ProtectedRoute, PublicRoute } from './RouteGuards';
 
@@ -52,6 +52,12 @@ const TheorySessionDetailPage = lazy(() =>
     default: module.TheorySessionDetailPage,
   }))
 );
+// The import sits inside the condition so production builds leave the drafts out.
+const LegalDraftPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/LegalDraftPage').then((module) => ({ default: module.LegalDraftPage }))
+    )
+  : () => null;
 const NotFoundPage = lazy(() =>
   import('@/pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage }))
 );
@@ -108,6 +114,12 @@ export const AppRoutes = () => (
           </ProtectedRoute>
         }
       />
+      {LEGAL_DRAFTS_ENABLED && (
+        <>
+          <Route path={ROUTES.privacy} element={<LegalDraftPage draft={PRIVACY_DRAFT} />} />
+          <Route path={ROUTES.terms} element={<LegalDraftPage draft={TERMS_DRAFT} />} />
+        </>
+      )}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   </Suspense>
