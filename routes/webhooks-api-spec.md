@@ -100,3 +100,15 @@ Delete user and their settings from MongoDB.
 | #   | Method | Route             | Description                                       |
 | --- | ------ | ----------------- | ------------------------------------------------- |
 | 1   | `POST` | `/webhooks/clerk` | Receive Clerk user.created/updated/deleted events |
+
+## Behaviour notes
+
+- The signature is verified on the raw body first. Each handled event is then
+  validated; unknown fields are ignored and a malformed payload is a 400.
+- Any other event type is acknowledged with 200 `{ "received": true, "skipped": true }`.
+- The primary email (`primary_email_address_id`) is used, not the first one.
+- If another account holds the email, it is erased only when Clerk no longer has
+  that user and it has no current subscription. Otherwise the response is 409.
+  Accounts are never merged.
+- Pointing `CLERK_SECRET_KEY` at a different Clerk instance makes every existing
+  user look deleted to this check. Do not switch instances over a live database.

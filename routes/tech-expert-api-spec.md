@@ -2,7 +2,10 @@
 
 Base path: `/api/v1/tech-expert`
 
-Both routes are public and do not read or modify user-owned records. They use
+Both routes require a Bearer session. Each user may ask 10 questions a minute;
+every question counts against the daily AI token budget and answers are capped
+at 2,048 output tokens. Going over either limit is a 429. If no provider can
+answer, the structured route returns 503 without the provider error. They use
 the configured Mastra tech-expert agent and NVIDIA/Groq provider routing.
 Questions are limited to 8,000 characters. Mastra's prompt-injection detector
 runs before the answer model; detected requests are blocked. Detector

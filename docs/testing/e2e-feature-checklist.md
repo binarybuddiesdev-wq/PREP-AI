@@ -179,7 +179,7 @@ These are not to be counted as browser UI failures when no UI exists. They still
 - Admin-only topic/question CRUD and fingerprint uniqueness management.
 - Clerk and Razorpay webhook signature validation, deduplication, and replay.
 - Admin charge/refund operations and payment ledger retention.
-- Public Tech Expert API (`POST /api/v1/tech-expert` and `/stream`) unless a UI entry point is added.
+- Tech Expert API (`POST /api/v1/tech-expert` and `/stream`) unless a UI entry point is added.
 - Internal MongoDB/PostgreSQL schema, RLS policies, migration/backup/restore, Redis counters, BullMQ lease/retry internals, and metrics endpoint.
 - Deployment-only provider dashboards, secret rotation, production observability/alerts, and production PDF OCR (OCR is not supported by the current PDF flow).
 

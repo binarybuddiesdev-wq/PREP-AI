@@ -16,7 +16,7 @@ All endpoints require Bearer token authentication (Clerk).
 
 ### How Limits Are Enforced
 
-- **Session start**: Redis atomically reserves a daily session slot. If the limit is reached, return 403. If Redis is unavailable, fail closed with 503.
+- **Session start**: Redis atomically reserves a daily session slot. If the limit is reached, return 429 with code `DAILY_SESSION_LIMIT`. If Redis is unavailable, fail closed with 503.
 - **Questions per session**: Frontend sends `totalQuestions` (role-based). Backend validates it doesn't exceed the user's limit.
 - **Role is read from MongoDB User record** at request time via `ClerkAuthGuard`.
 
@@ -97,7 +97,7 @@ Create a new theory practice session.
 | ------ | --------------------------------------------------- |
 | 400    | Validation failed (missing required fields)         |
 | 400    | Topic not found (when topicId provided but invalid) |
-| 403    | Daily session limit reached (free users: 3/day)     |
+| 429    | `DAILY_SESSION_LIMIT` (free users: 3/day)           |
 | 503    | Session quota service unavailable                   |
 
 ---

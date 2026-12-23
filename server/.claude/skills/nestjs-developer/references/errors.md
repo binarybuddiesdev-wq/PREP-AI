@@ -11,20 +11,20 @@ Reference for the `nestjs-developer` skill. The policy (the failure classes, one
 - a `statusCode: 429` object (the rate-limit plugin) becomes a 429;
 - status 500 and above is logged at `error`, anything below at `warn`.
 
-The body is always `{ success: false, message, statusCode, path, timestamp }`. **Nothing else survives**, so never rely on extra error fields, and never put internals (a stack, a SQL fragment, a provider key, another user's id) in an exception **message**: it is sent to the client.
+The body is `{ success: false, message, statusCode, path, timestamp, code? }` (ADR-0016). **Nothing else survives**, so never rely on extra error fields, and never put internals (a stack, a SQL fragment, a provider key, another user's id) in an exception **message**: it is sent to the client.
 
 ## Status map
 
-| Situation                                                                                                                   | Exception                                                        | Status |
-| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------ |
-| Validation failure, malformed input, impossible request                                                                     | `BadRequestException` (the global `ValidationPipe` raises these) | 400    |
-| Missing or invalid token                                                                                                    | `UnauthorizedException` (from `ClerkAuthGuard`)                  | 401    |
-| Authenticated but the **role** may not call the route; a business limit such as the daily quota                             | `ForbiddenException`                                             | 403    |
-| Record missing, **or not visible to the caller** (another user's)                                                           | `NotFoundException`                                              | 404    |
-| Duplicate, stale revision, state conflict                                                                                   | `ConflictException`                                              | 409    |
-| Too many requests                                                                                                           | from the rate-limit plugin                                       | 429    |
-| A bug or an unclassified fault                                                                                              | let it propagate                                                 | 500    |
-| **Infrastructure the request needs is unavailable** (no Postgres client, the LLM provider is down and there is no fallback) | `ServiceUnavailableException`                                    | 503    |
+| Situation                                                                                                                   | Exception                                                                 | Status |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------ |
+| Validation failure, malformed input, impossible request                                                                     | `BadRequestException` (the global `ValidationPipe` raises these)          | 400    |
+| Missing or invalid token                                                                                                    | `UnauthorizedException` (from `ClerkAuthGuard`)                           | 401    |
+| Authenticated but the **role** may not call the route                                                                       | `ForbiddenException`                                                      | 403    |
+| Record missing, **or not visible to the caller** (another user's)                                                           | `NotFoundException`                                                       | 404    |
+| Duplicate, stale revision, state conflict                                                                                   | `ConflictException`                                                       | 409    |
+| Too many requests                                                                                                           | rate-limit plugin; a usage limit throws `HttpException` 429 with a `code` | 429    |
+| A bug or an unclassified fault                                                                                              | let it propagate                                                          | 500    |
+| **Infrastructure the request needs is unavailable** (no Postgres client, the LLM provider is down and there is no fallback) | `ServiceUnavailableException`                                             | 503    |
 
 Rules:
 

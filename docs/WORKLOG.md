@@ -1612,3 +1612,25 @@ session`, then passed after the label correction. TheoryFeedback passes
   unmodified Dockerfile. `pnpm build:viewer:check` fails locally on this Windows
   checkout only because of CRLF in the working copy; regenerating produces no
   content diff.
+
+## 2026-12-23 - Review fixes, batches 1 and 2 (uncommitted)
+
+- Whole-codebase review of `5f6f875` by a second Claude session; fixing in its
+  suggested order.
+- CI/CD: all packages declare `packageManager`, CI runs `scripts/gate.js`, CD is
+  split by permission and publishes only after CI passes, lint fails on warnings,
+  and `scripts/ci-config.test.mjs` guards the workflow mistakes.
+- Clerk webhook: every event was rejected with 400. It now verifies the signature
+  and parses each type with Zod, and uses the primary email. A stale account
+  holding the same email is erased once Clerk confirms it is gone, otherwise 409.
+- Fastify client errors keep their 4xx status; Zod validation errors name the field.
+- Not verified: no workflow has run on GitHub and no live Clerk webhook was sent.
+- Open: the rest of the review, starting with Tech Expert sign-in, payments and
+  practice correctness.
+- Later the same day: Tech Expert now needs sign-in and is metered, and every
+  route is closed unless `@Public()` (H1). Error responses carry an optional
+  `code` and usage limits are 429 (ADR-0016). Redis connects at startup, health
+  probes are not rate limited, and the audit log rejects TRUNCATE.
+- Verified: full gate, database isolation suite, one command against a real Redis.
+  Not verified: live providers, signed-in screens, CI on GitHub.
+- Next: the payments batch (H4, H6, H15, R6, M11-M13, R13, R14, R37).

@@ -40,7 +40,7 @@ The UI branches on **status code**, not message text. Messages may be reworded o
 
 ## Responses
 
-1. **Envelope.** Controllers return `{ message, data }`; the client receives `{ success: true, message, data }`. Errors are `{ success: false, message, statusCode, path, timestamp }`, and **nothing else appears in an error body**. Do not rely on extra error fields.
+1. **Envelope.** Controllers return `{ message, data }`; the client receives `{ success: true, message, data }`. Errors are `{ success: false, message, statusCode, path, timestamp, code? }`; `code` is a value from `common/constants/error-codes.ts` (ADR-0016). Nothing else appears, and changing the envelope needs an ADR. Do not rely on extra error fields.
 2. **`data` contains only what the caller may see.** Do not return a Prisma row unfiltered when it carries fields the caller must not have. Use `select` or map to a response shape, and state each returned field in the spec. Internal identifiers, credentials, other users' data and server-only evaluation material do not belong in a response.
 3. **Dates are ISO-8601 strings** (Prisma `DateTime` serialises that way; do not reformat).
 4. **Say what the caller may do** when a resource has per-record permissions: return the effective access (for example `isOwner`) so the UI can choose what to render instead of guessing and failing.
@@ -55,7 +55,8 @@ The UI branches on **status code**, not message text. Messages may be reworded o
 | Not authenticated                                       | 401 (from `ClerkAuthGuard`)                                       |
 | Authenticated but the **role** may not call this route  | 403 (from `RolesGuard`)                                           |
 | Record does not exist, **or belongs to another user**   | **404**                                                           |
-| Uniqueness clash, stale revision, limit reached         | 409                                                               |
+| Uniqueness clash, stale revision                        | 409                                                               |
+| A usage limit is reached (with a `code`)                | 429                                                               |
 | Daily quota exhausted                                   | the existing quota exception (see `theory`); state it in the spec |
 
 **A record you cannot see is a 404, not a 403.** A 403 for "this is someone else's session" confirms the id exists and invites enumeration. Scope the lookup by owner and let it fail as not-found:

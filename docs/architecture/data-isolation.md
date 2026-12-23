@@ -36,7 +36,7 @@ model and the checks that guard it.
 - BullMQ workers are trusted internal consumers, not HTTP authorization
   substitutes. Job IDs come from persisted records. Mutations that have an
   owner field must use the persisted owner together with the record ID.
-- Health endpoints and the public tech-expert flow do not access another
+- Health endpoints and the tech-expert flow do not access another
   user's persisted private records.
 
 ### Enforcement boundary

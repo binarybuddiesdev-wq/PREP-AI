@@ -25,6 +25,7 @@
 | [0013](0013-local-test-mode.md)                         | Guarded local test mode for practice and coding                             | Accepted | 2026-11-08 |
 | [0014](0014-cancel-subscription-outside-transaction.md) | Call Razorpay for a cancellation outside the database transaction           | Accepted | 2026-12-06 |
 | [0015](0015-container-images-and-cd.md)                 | Ship the API, worker and web UI as container images built in CI             | Accepted | 2026-12-09 |
+| [0016](0016-api-error-codes.md)                         | Stable error codes and 429 for usage limits                                 | Accepted | 2026-12-23 |
 
 ---
 

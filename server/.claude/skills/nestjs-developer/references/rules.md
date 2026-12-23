@@ -220,6 +220,8 @@ Prisma, then feature modules alphabetically).
 ### 12. Never modify the global `TransformInterceptor` or `GlobalExceptionFilter`
 
 The envelope shape (`{ success, message, data }`) and the error shape
-(`{ success: false, message, statusCode, path, timestamp }`) are fixed. If
-a new endpoint needs a different shape, the answer is to fix the endpoint,
-not the global filter.
+(`{ success: false, message, statusCode, path, timestamp, code? }`) are fixed;
+changing either needs an ADR ([ADR-0016](../../../../../docs/adr/0016-api-error-codes.md)
+added `code`). If a new endpoint needs a different shape, fix the endpoint, not
+the global filter. A new failure the UI must tell apart gets a value in
+`common/constants/error-codes.ts`.

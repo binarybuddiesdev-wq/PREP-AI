@@ -412,7 +412,7 @@ All under [`docs/`](docs/). Edit diagrams in `.mmd` files (rendered natively by 
 ### Prerequisites
 
 - Node.js 20.16+ (Node 22+ recommended)
-- pnpm 9+
+- pnpm 10+
 - **Podman Desktop** — Download from https://podman-desktop.io (required for Piston)
 - **Podman CLI** — Installed automatically with Podman Desktop
 - **podman-compose** — Install via `uv tool install podman-compose` or `pip install podman-compose` (for local containers)

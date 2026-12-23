@@ -27,7 +27,7 @@ Piston is a separate code-execution service managed by `pnpm piston:*`; it is no
 - **Windows:** Podman Desktop with its WSL machine initialized. Install it from [podman-desktop.io](https://podman-desktop.io/). On other operating systems, install Podman and initialize a machine if required by that platform.
 - **Podman CLI:** `podman --version` must work.
 - **`podman-compose`:** install it with `uv tool install podman-compose` or `pip install podman-compose`. Confirm `podman-compose --version` works. Use `podman-compose` directly: on some machines `podman compose` can select a different external provider.
-- **Node.js 20+ and pnpm 9+:** required to run the root `pnpm podman:*` scripts. Containers use Node.js 22 internally.
+- **Node.js 20+ and pnpm 10+:** required to run the root `pnpm podman:*` scripts. Containers use Node.js 22 internally.
 - **A root `.env` file:** Compose reads it as an env file and mounts it for the server. If one does not exist, copy `.env.example` to `.env` without overwriting an existing file that may contain real credentials.
 
 For repeated local practice and coding checks, set `LOCAL_TEST_MODE_ENABLED=true`

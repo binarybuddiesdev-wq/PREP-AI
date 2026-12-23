@@ -301,7 +301,7 @@ Submit a solution for evaluation. This counts toward the daily solved limit. If 
 | 409    | Idempotency-Key was reused for a different request   |
 | 404    | Session not found                                    |
 | 404    | Session is not visible to the current user           |
-| 409    | Daily solved-problem limit reached                   |
+| 429    | `DAILY_SOLVE_LIMIT`: daily solved-problem limit      |
 | 409    | A submission for this problem is already in progress |
 | 429    | Code execution rate limit exceeded                   |
 | 503    | Execution queue is unavailable                       |
@@ -390,12 +390,12 @@ returns the safe code `review_unavailable` in `aiReviewFailureMessage`.
 
 ### Errors
 
-| Status | Message / condition                        |
-| ------ | ------------------------------------------ |
-| 404    | Session or execution missing or not owned  |
-| 409    | Execution is not a completed submission    |
-| 409    | Role-based daily review quota is exhausted |
-| 503    | Database or quota service unavailable      |
+| Status | Message / condition                       |
+| ------ | ----------------------------------------- |
+| 404    | Session or execution missing or not owned |
+| 409    | Execution is not a completed submission   |
+| 429    | `DAILY_REVIEW_LIMIT`: daily review quota  |
+| 503    | Database or quota service unavailable     |
 
 ---
 

@@ -73,7 +73,7 @@ The Coding module uses the PostgreSQL Prisma client for its question/session/ans
 
 ### Auth
 
-`ClerkAuthGuard` + `RolesGuard` are applied together via `@UseGuards(ClerkAuthGuard, RolesGuard)` at the controller level. `ClerkAuthGuard` verifies the Bearer token via Clerk's SDK, looks up the corresponding Mongo `User` by `clerkUserId`, and attaches `{ id, email, role }` to `request.user` (falls back to Clerk payload email/role if no local user exists yet). Routes are opted out of auth with `@Public()` (checked via reflector metadata, `IS_PUBLIC_KEY`). `RolesGuard` reads `@Roles(...)` metadata and 403s if `request.user.role` isn't included — it's a no-op if no roles are declared on the handler.
+`ClerkAuthGuard` is registered globally (`APP_GUARD` in `app.module.ts`), so every route requires a session unless it is marked `@Public()`; `common/guards/public-routes.spec.ts` lists the public ones. Controllers still declare `@UseGuards(ClerkAuthGuard, RolesGuard)` for role checks. `ClerkAuthGuard` verifies the Bearer token via Clerk's SDK, looks up the corresponding Mongo `User` by `clerkUserId`, and attaches `{ id, email, role }` to `request.user` (falls back to Clerk payload email/role if no local user exists yet). `RolesGuard` reads `@Roles(...)` metadata and 403s if `request.user.role` isn't included — it's a no-op if no roles are declared on the handler.
 
 Clerk webhooks (`modules/user/webhook.controller.ts`, `POST /webhooks/clerk`) keep the local Mongo `User` in sync on `user.created`/`user.updated`/`user.deleted`, verified via `svix` signature checking against `CLERK_WEBHOOK_SECRET`. The user profile and settings flows can also lazily create a local user when a webhook has not arrived yet — there's no local registration endpoint.
 
