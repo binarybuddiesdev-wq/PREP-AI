@@ -204,3 +204,13 @@ describe('QuestionService', () => {
   });
 });
 ```
+
+### HTTP spec — required for a new or changed route
+
+A spec that calls a controller method runs no pipe, guard, parameter decorator or
+exception filter; a validation pipe that rejected every signed-in request passed
+such specs. Boot the controller and send requests with `app.inject`, registering
+the real global middleware. Copy `modules/tech-expert/tech-expert.http.spec.ts`
+(or `modules/user/webhook.http.spec.ts` for signed bodies). Cover a signed-in
+success, a request without a session, malformed input, and the error body with
+its `code`.

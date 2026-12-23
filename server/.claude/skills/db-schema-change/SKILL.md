@@ -43,7 +43,7 @@ State this before you plan a change, because it decides what "safe" means:
 
 1. **Decide the database** (`prisma-database` § The two-database split).
 2. **State the change type** and its risk: additive, required field, retype, rename, drop, new unique, new index.
-3. **Edit the right schema**, following the model conventions in `prisma-database` (ids, `createdAt`/`updatedAt`, indexes). A new tenant-owned Postgres table also gets its RLS policy in `server/prisma/rls/`.
+3. **Edit the right schema**, following the model conventions in `prisma-database` (ids, `createdAt`/`updatedAt`, indexes). A new tenant-owned Postgres table needs all of: a policy in `server/prisma/rls/` (`ENABLE` and `FORCE ROW LEVEL SECURITY`), grants for `prepai_api` and, if a worker reads it, `prepai_worker`, an entry in `RLS_PROTECTED_TABLES` and `RLS_REQUIRED_POLICIES` (`server/src/prisma/prisma.service.ts`), account-deletion handling, and an isolation case in `server/test/e2e/`.
 4. **Validate and format** from `server/`: `pnpm exec prisma validate --schema=prisma/<file>.prisma` and `pnpm exec prisma format --schema=prisma/<file>.prisma`.
 5. **Check the existing data** the change touches: duplicate keys for a new unique, rows missing a new required field, orphaned references for a new relation.
 6. **Apply to a local database only:** `pnpm prisma:push:mongodb` or `pnpm prisma:push:postgresql`, reading the data-loss warning before you confirm.

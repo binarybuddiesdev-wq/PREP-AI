@@ -30,8 +30,9 @@ Reference for the `server-architect-review` skill. The checks a `server/**` judg
   `dto.userId` / a path param instead — `prisma-database/SKILL.md` §2,
   the IDOR rule. This is the single highest-severity backend finding —
   treat it as a Blocker, not a Should-fix
-- **A new Postgres call site missing the `?.` on `client_`** —
-  `prisma-database/SKILL.md`, the optional-chaining is load-bearing
+- **A Postgres call that uses `client_?.`** or touches user-owned rows outside
+  `withTenantContext`: use `requirePostgresClient` (503 when unavailable) —
+  `prisma-database/SKILL.md`
 - **A new filtered/sorted column with no `@@index`** —
   `prisma-database/SKILL.md` §4
 - **An agent added without registration in `mastra.config.ts`**, or a

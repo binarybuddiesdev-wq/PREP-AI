@@ -36,24 +36,17 @@ filter.
 
 ### 3. Soft-delete on `isActive` flags; never hard-delete user data
 
-There is no PDF model in either schema yet (`PdfSource` / `pdfChunk` are
-planned — ADR-0003 and `docs/architecture/TODO.md` #4). The examples below
-are the pattern to follow when they land. For PDFs and any other
-"user-managed" resource, use an `isActive` boolean (or `deletedAt`
-timestamp) and filter on it. Hard
-delete is OK for sessions and answers (they're not user-visible once
-deleted), but for any document the user uploaded, soft-delete only.
+`PdfSource` and `PdfChunk` hold uploads. A source is removed by moving `status`
+through `deleting` to `deleted` and setting `deletedAt`; every read filters on
+them. Sessions and answers may be hard deleted, a document the user uploaded may
+not.
 
 ```ts
 // CORRECT
-const chunks = await this.postgres.client_?.pdfChunk.findMany({
-  where: { userId, pdfId, deletedAt: null },
-});
+transaction.pdfSource.findMany({ where: { userId, status: 'ready', deletedAt: null } });
 
-// WRONG — exposes soft-deleted PDFs
-const chunks = await this.postgres.client_?.pdfChunk.findMany({
-  where: { userId, pdfId },
-});
+// WRONG: returns deleted documents
+transaction.pdfSource.findMany({ where: { userId } });
 ```
 
 ### 4. Index every column you filter or sort on

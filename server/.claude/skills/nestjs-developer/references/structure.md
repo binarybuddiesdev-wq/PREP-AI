@@ -102,3 +102,11 @@ These are global infra. The procedure:
    client writes to `server/src/generated/postgresql-client/`.
 4. If a new env var is needed, add to `env.validation.ts`.
 5. Update ADR-0001 if the model lives in a non-obvious DB.
+
+## A new user-owned Postgres table
+
+A new tenant-owned Postgres table needs all of: a policy in `server/prisma/rls/`
+(`ENABLE` and `FORCE ROW LEVEL SECURITY`), grants for `prepai_api` and, if a
+worker reads it, `prepai_worker`, an entry in `RLS_PROTECTED_TABLES` and
+`RLS_REQUIRED_POLICIES` (`server/src/prisma/prisma.service.ts`), account-deletion
+handling, and an isolation case in `server/test/e2e/`.

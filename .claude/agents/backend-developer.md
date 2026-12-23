@@ -32,7 +32,7 @@ Each has its full rule and examples in the skill named in brackets. They are one
 3. Every user-scoped query filters by the authenticated user's id from `request.user`, never from a body or path value (`prisma-database`).
 4. New code in a controller, service or guard reads configuration through `ConfigService`, not `process.env` (`nestjs-developer` Rule #8 lists the accepted exceptions).
 5. Every relative and `@/` import ends in `.js` (`nestjs-developer`).
-6. Postgres access goes through `PrismaPostgresqlService` with `client_?.`; never `new PrismaClient()` (`prisma-database`).
+6. Postgres access goes through `PrismaPostgresqlService`, using `requirePostgresClient` and `withTenantContext`; never `new PrismaClient()` (`prisma-database`).
 7. A contract change (route, field, status, message) names its UI impact in your report (`api-design` § Contract).
 
 ## Package boundaries

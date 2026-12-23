@@ -31,7 +31,7 @@ The UI branches on **status code**, not message text. Messages may be reworded o
 
 ## Request payloads
 
-1. **Every body, query and path parameter set is a DTO class.** Never `@Param('id') id: string` without validation, and never `@Body() body: any`.
+1. **Every body, query and path parameter set is a DTO class.** Never `@Param('id') id: string` without validation, and never `@Body() body: any`. A MongoDB id uses `ParseObjectIdPipe` (`@Param('id', ParseObjectIdPipe)`); other ids take a Zod pipe as `notifications.controller.ts` does. A malformed id is a 400 or 404, never a 500.
 2. **Unknown fields are rejected.** The global `ValidationPipe` runs with `whitelist: true, forbidNonWhitelisted: true` (`config/middleware.config.ts`), so an undeclared field is a 400. That is the mass-assignment defence: every accepted field must be declared and decorated.
 3. **Never accept the caller's identity in the payload.** The caller's id comes from `@CurrentUser('id')`, never from `dto.userId` or a path value. The _target_ of an admin action (the user or resource being managed) is an ordinary validated input on a route guarded for that action.
 4. **Bound every client-controlled size.** Strings (`@MaxLength`), arrays (`@ArrayMaxSize`), numbers (`@Min`/`@Max`), including pagination (`limit`, `page`). Use a named constant for each limit and state it in the route spec. A field with no bound is a denial-of-service and an LLM-cost vector (user text reaches prompts).

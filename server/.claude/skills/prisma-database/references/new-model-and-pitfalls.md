@@ -33,6 +33,12 @@ Reference for the `prisma-database` skill. The procedure for a new model, the cr
    `PrismaPostgresqlService` (Postgres). Follow the query patterns
    above.
 
+   A new tenant-owned Postgres table needs all of: a policy in `server/prisma/rls/`
+   (`ENABLE` and `FORCE ROW LEVEL SECURITY`), grants for `prepai_api` and, if a
+   worker reads it, `prepai_worker`, an entry in `RLS_PROTECTED_TABLES` and
+   `RLS_REQUIRED_POLICIES` (`server/src/prisma/prisma.service.ts`), account-deletion
+   handling, and an isolation case in `server/test/e2e/`.
+
 6. **Use the model in a DTO and response schema** (see `api-design`
    skill for DTO conventions; this is what flows out to Swagger).
 
@@ -68,10 +74,8 @@ doesn't include cross-user scenarios is not enough.
   client doesn't exist until you run it. If you see "Cannot find
   module '../generated/postgresql-client/index.js'" at boot, that's the
   cause. Run `pnpm prisma:generate`.
-- **`PrismaPostgresqlService.client_` is optional.** Don't remove the
-  `?.` from the call sites. The service no-ops gracefully if the client
-  isn't generated, and removing the optional chaining makes the whole
-  server crash.
+- **`PrismaPostgresqlService.client_` is optional.** Take it through
+  `requirePostgresClient`, which answers 503; never `client_?.`.
 - **Mongo `Json` columns don't support rich queries.** `UserSettings.profile`
   is a blob of JSON; you can't do `where: { profile: { contains: '...' } }`.
   Use Postgres for queryable JSON (with the `Jsonb` type).

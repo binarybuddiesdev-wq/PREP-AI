@@ -21,7 +21,7 @@ Server skills live in `server/.claude/skills/` and are listed only after a file 
 2. **Architecture boundaries.** Controllers delegate to one service call; services own rules and data access; `common/` never imports `modules/`. Design violations no import statement reveals (a controller calling Prisma, business logic in a guard).
 3. **User scoping and IDOR.** Every query on user-owned data scopes to `request.user.id` in the `where`; another user's record is a 404 (`prisma-database`, `api-design` § contract). This is the highest-severity backend finding class.
 4. **API contract and UI impact.** Additive versus breaking, null policy, bounds, who may see which fields; a breaking change must name the `ui/` files that change with it.
-5. **Persistence safety.** Right database for the model, `client_?.` on Postgres, an index for each new filtered or sorted column, and for a change to existing data the `db-schema-change` rules.
+5. **Persistence safety.** Right database for the model, `requirePostgresClient` and `withTenantContext` on Postgres, an index for each new filtered or sorted column, and for a change to existing data the `db-schema-change` rules.
 6. **Failure handling.** `server-developer` § Failure handling: classified, translated once, logged once, cause kept, nothing swallowed, infrastructure down is a 503.
 7. **Security authoring.** Piston boundaries, prompt injection, webhook signatures, secrets, replay safety.
 8. **Functional correctness.** Does the change satisfy the original requirement, including edge cases, and is there coverage? Coordinate with `backend-qa-engineer` rather than re-deriving test strategy.

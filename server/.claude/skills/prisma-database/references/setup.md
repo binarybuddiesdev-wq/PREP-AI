@@ -90,18 +90,23 @@ export class PrismaPostgresqlService implements OnModuleInit, OnModuleDestroy {
 }
 ```
 
-**Critical consequence for your code:** the Postgres client may be
-`undefined` (if `POSTGRESQL_URL` is unset or the client wasn't generated).
-Every call site must use optional chaining:
+**Consequence for your code:** the Postgres client may be `undefined` (if
+`POSTGRESQL_URL` is unset or the client was not generated). An unavailable
+database is a 503, never "not found", so take the client through
+`requirePostgresClient` (`server/src/prisma/postgres-availability.ts`):
 
 ```ts
-const session = await this.postgres.client_?.theorySession.findUnique({
-  where: { id: sessionId },
-});
-if (!session) {
-  throw new NotFoundException(THEORY_SESSION_NOT_FOUND);
-}
+const client = requirePostgresClient(this.postgres, THEORY_DATABASE_UNAVAILABLE);
 ```
 
-The `?.` after `client_` is **load-bearing**. Don't remove it. Don't
-"simplify" it to assume the client is always present.
+User-owned rows are read and written inside `withTenantContext`, which sets the
+row-level security identity:
+
+```ts
+const session = await this.postgres.withTenantContext(userId, (transaction) =>
+  transaction.theorySession.findFirst({ where: { id: sessionId, userId } })
+);
+if (!session) throw new NotFoundException(THEORY_SESSION_NOT_FOUND);
+```
+
+Never use `client_?.`: it turns a database that is down into an empty result.
