@@ -62,3 +62,11 @@ provider rejection recovery, fair batch rotation, provider response validation,
 and pending-status reconciliation. Run focused unit tests, server gate, Prisma
 validation, and isolated PostgreSQL/Mongo tests including concurrent uniqueness
 and independent retention.
+
+## Update 2026-12-23: access after a refund
+
+A full refund of the charge covering the current period ends Premium once the
+provider reports it processed, and cancels the subscription at once so it does
+not renew. A refund of an earlier period's charge leaves access unchanged. It is
+audited as `payment.refund_ended_access`. A failure to cancel keeps the refund
+open, so reconciliation retries it.

@@ -8,6 +8,7 @@ import { getErrorName } from '@/common/utils/error-name.js';
 export type TAuditActorType = 'ADMIN' | 'USER' | 'SYSTEM' | 'PROVIDER' | 'ANONYMOUS';
 export type TAuditAction =
   | 'payment.subscription_cancelled'
+  | 'payment.refund_ended_access'
   | 'payment.refund_requested'
   | 'payment.refund_state_changed'
   | 'payment.webhook_received'
@@ -68,6 +69,7 @@ export function makeSignatureFailureEventKey(
 function validateAuditInput(input: IAuditLogInput): void {
   const allowedResources: Record<TAuditAction, TAuditResourceType> = {
     'payment.subscription_cancelled': 'payment_subscription',
+    'payment.refund_ended_access': 'payment_subscription',
     'payment.refund_requested': 'payment_refund',
     'payment.refund_state_changed': 'payment_refund',
     'payment.webhook_received': 'payment_webhook_event',
@@ -93,6 +95,7 @@ function validateAuditInput(input: IAuditLogInput): void {
   const keys = Object.keys(input.details ?? {});
   const allowedKeys: Record<TAuditAction, string[]> = {
     'payment.subscription_cancelled': [],
+    'payment.refund_ended_access': [],
     'payment.refund_requested': ['chargeId', 'amountMinor', 'currency'],
     'payment.refund_state_changed': ['status', 'providerRefundId'],
     'payment.webhook_received': ['eventType'],

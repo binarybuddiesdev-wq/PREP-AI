@@ -94,6 +94,7 @@ export class PaymentReconciliationService {
           subscription.id
         );
       } catch (error) {
+        await this.rotateExpired(subscription);
         await this.projectEntitlementAfterFailedSync(
           subscription,
           error instanceof ProviderStateUnknownError
@@ -107,6 +108,22 @@ export class PaymentReconciliationService {
             : 'Expired payment reconciliation failed'
         );
       }
+    }
+  }
+
+  private async rotateExpired(subscription: { id: string; user_id: string }): Promise<void> {
+    try {
+      await this.postgres.withWorkerTenantContext(subscription.user_id, subscription.id, (tx) =>
+        tx.paymentSubscription.updateMany({
+          where: { id: subscription.id },
+          data: { updatedAt: new Date() },
+        })
+      );
+    } catch (error) {
+      this.logger.warn(
+        { subscriptionId: subscription.id, err: error },
+        'Could not move a failing subscription behind the others'
+      );
     }
   }
 

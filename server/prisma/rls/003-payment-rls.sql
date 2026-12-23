@@ -64,6 +64,18 @@ CREATE POLICY payment_charge_api_tenant ON public."PaymentCharge"
     OR current_setting('app.current_user_is_admin', true) = 'true'
   )
   WITH CHECK ("userId" = NULLIF(current_setting('app.current_user_id', true), ''));
+GRANT SELECT ON public."PaymentCharge" TO prepai_worker;
+DROP POLICY IF EXISTS payment_charge_worker_refund ON public."PaymentCharge";
+CREATE POLICY payment_charge_worker_refund ON public."PaymentCharge"
+  FOR SELECT TO prepai_worker
+  USING (
+    "userId" = NULLIF(current_setting('app.current_user_id', true), '')
+    AND "razorpayPaymentId" IN (
+      SELECT refund."razorpayPaymentId" FROM public."PaymentRefund" AS refund
+      WHERE refund.id = NULLIF(current_setting('app.worker_job_id', true), '')
+    )
+  );
+
 DROP POLICY IF EXISTS payment_refund_api_tenant ON public."PaymentRefund";
 CREATE POLICY payment_refund_api_tenant ON public."PaymentRefund"
   TO prepai_api
@@ -92,7 +104,8 @@ AS $$
     FROM public."PaymentWebhookEvent" AS event
     WHERE event.status = 'received'
       AND (event."dispatchClaimedAt" IS NULL OR event."dispatchClaimedAt" < now() - interval '60 seconds')
-    ORDER BY event."createdAt" ASC, event.id ASC
+    -- Fewest attempts first, so rows that keep failing cannot starve new ones.
+    ORDER BY event.attempts ASC, event."createdAt" ASC, event.id ASC
     LIMIT LEAST(GREATEST(p_limit, 1), 100)
     FOR UPDATE SKIP LOCKED
   )
@@ -123,7 +136,8 @@ AS $$
         AND subscription."currentEnd" <= p_cutoff
       )
     )
-  ORDER BY subscription."currentEnd" ASC, subscription.id ASC
+  -- A failed sync touches the row, which moves it behind those not yet tried.
+  ORDER BY subscription."updatedAt" ASC, subscription.id ASC
   LIMIT LEAST(GREATEST(p_limit, 1), 100)
 $$;
 ALTER FUNCTION public.prepai_list_expired_payment_subscriptions(timestamptz, integer) OWNER TO prepai_rls_function_owner;

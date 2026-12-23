@@ -36,9 +36,6 @@ type TCancelledProviderStatus = 'active' | 'cancelled';
 
 const SUBSCRIPTIONS_NOT_CONFIGURED_MESSAGE =
   'Razorpay subscriptions are not configured on this server';
-// A provider read is held inside the user lock so concurrent syncs cannot apply an older snapshot
-// after a newer one.
-const PROVIDER_SYNC_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 45_000 };
 
 /** The provider did not answer, so the subscription's real state is unknown. */
 export class ProviderStateUnknownError extends Error {
@@ -48,6 +45,7 @@ export class ProviderStateUnknownError extends Error {
 }
 
 const ABANDONED_AFTER_MS = 60_000;
+const MAX_SYNC_ATTEMPTS = 3;
 const SETUP_PENDING_MESSAGE =
   'Subscription setup is pending provider confirmation. Retry with the same Idempotency-Key.';
 
@@ -157,42 +155,55 @@ export class PaymentSubscriptionService {
     localSubscriptionId: string,
     workerOperationId?: string
   ): Promise<void> {
-    await runWithUserLock(
-      this.postgres,
-      {
-        userId,
-        workerOperationId,
-        transactionOptions: workerOperationId ? undefined : PROVIDER_SYNC_TRANSACTION_OPTIONS,
-      },
-      async (tx) => {
-        const subscription = await tx.paymentSubscription.findUnique({
-          where: { id: localSubscriptionId },
-        });
-        if (!subscription) throw new NotFoundException('Payment subscription was not found');
-        if (!subscription.razorpaySubscriptionId) {
-          throw new Error('Payment subscription has no provider subscription ID');
-        }
-        const remote = await this.provider
-          .fetchSubscription(subscription.razorpaySubscriptionId)
-          .catch((error: unknown) => {
-            throw isProviderStateUnknown(error) ? new ProviderStateUnknownError(error) : error;
-          });
-        assertProviderSubscriptionIdentity(remote, subscription, userId);
-
-        const remoteEnd = epochDate(remote.current_end) ?? subscription.currentEnd;
-        await tx.paymentSubscription.update({
-          where: { id: localSubscriptionId },
-          data: {
-            status: normalizeProviderStatus(remote.status),
-            currentStart: epochDate(remote.current_start) ?? subscription.currentStart,
-            currentEnd: remoteEnd,
-            cancelAtPeriodEnd:
-              subscription.cancelAtPeriodEnd && (remoteEnd ?? new Date(0)) > new Date(),
-          },
-        });
+    const scope = { userId, workerOperationId };
+    for (let attempt = 1; ; attempt += 1) {
+      const subscription = await runWithUserLock(this.postgres, scope, (tx) =>
+        tx.paymentSubscription.findUnique({ where: { id: localSubscriptionId } })
+      );
+      if (!subscription) throw new NotFoundException('Payment subscription was not found');
+      const remote = await this.fetchCurrentState(subscription, userId);
+      if (await this.applyProviderState(scope, subscription, remote)) break;
+      if (attempt === MAX_SYNC_ATTEMPTS) {
+        throw new Error('Payment subscription kept changing while it was being synchronised');
       }
-    );
+    }
     await this.entitlement.projectUserEntitlement(userId, workerOperationId);
+  }
+
+  private async fetchCurrentState(subscription: PaymentSubscription, userId: string) {
+    if (!subscription.razorpaySubscriptionId) {
+      throw new Error('Payment subscription has no provider subscription ID');
+    }
+    const remote = await this.provider
+      .fetchSubscription(subscription.razorpaySubscriptionId)
+      .catch((error: unknown) => {
+        throw isProviderStateUnknown(error) ? new ProviderStateUnknownError(error) : error;
+      });
+    assertProviderSubscriptionIdentity(remote, subscription, userId);
+    return remote;
+  }
+
+  // Writes only if the row is as it was before the fetch, so an older answer never wins.
+  private applyProviderState(
+    scope: { userId: string; workerOperationId?: string },
+    subscription: PaymentSubscription,
+    remote: IRazorpaySubscription
+  ): Promise<boolean> {
+    return runWithUserLock(this.postgres, scope, async (tx) => {
+      const remoteEnd = epochDate(remote.current_end) ?? subscription.currentEnd;
+      const { count } = await tx.paymentSubscription.updateMany({
+        where: { id: subscription.id, updatedAt: subscription.updatedAt },
+        data: {
+          status: normalizeProviderStatus(remote.status),
+          currentStart: epochDate(remote.current_start) ?? subscription.currentStart,
+          currentEnd: remoteEnd,
+          cancelAtPeriodEnd:
+            subscription.cancelAtPeriodEnd && (remoteEnd ?? new Date(0)) > new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      return count === 1;
+    });
   }
 
   // A request the provider never answered would otherwise block every later one.

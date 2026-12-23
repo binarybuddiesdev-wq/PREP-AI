@@ -100,6 +100,16 @@ describe('PostgreSQL payment data isolation', () => {
     });
   }
 
+  it('lets the refund worker read only the charge its own refund job names', async () => {
+    const readAs = (jobId: string) =>
+      database!.postgresProvider.withWorkerTenantContext(userA, jobId, (transaction) =>
+        transaction.paymentCharge.findMany({ where: { userId: userA } })
+      );
+
+    await expect(readAs(rowsA.refundId)).resolves.toMatchObject([{ id: rowsA.chargeId }]);
+    await expect(readAs(rowsB.refundId)).resolves.toEqual([]);
+  });
+
   it('refuses to let the API role delete financial records', async () => {
     await expect(
       withTestUserContext(database!, userA, (transaction) =>

@@ -6,6 +6,7 @@ import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { appendAuditLog, asAuditLogClient } from '@/modules/audit/audit-log.service.js';
 import { RECONCILIATION_BATCH_SIZE } from './payment.constants.js';
 import { epochDate, redactProviderError } from './payment-provider-values.js';
+import { PaymentRefundAccessService } from './payment-refund-access.service.js';
 import { toRefundResponse } from './payment-responses.js';
 import { runWithUserLock } from './payment-user-lock.js';
 import type { IRazorpayRefund } from './razorpay-provider.js';
@@ -34,6 +35,7 @@ export class PaymentRefundService {
   constructor(
     private readonly postgres: PrismaPostgresqlService,
     private readonly provider: RazorpayProvider,
+    private readonly access: PaymentRefundAccessService,
     @InjectPinoLogger(PaymentRefundService.name) private readonly logger: PinoLogger
   ) {}
 
@@ -164,12 +166,16 @@ export class PaymentRefundService {
     }
   }
 
-  private recordProviderRefund(
+  private async recordProviderRefund(
     intent: IRefundIntent,
     remote: IRazorpayRefund,
     workerOperationId?: string
   ) {
     assertRefundMatchesIntent(remote, intent);
+    // Before the refund is marked done, so a failure here is retried.
+    if (remote.status === 'processed') {
+      await this.access.endAccess(intent, workerOperationId);
+    }
     return this.updateRefundState(
       intent.userId,
       intent.id,

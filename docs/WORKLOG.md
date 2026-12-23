@@ -1645,3 +1645,9 @@ session`, then passed after the label correction. TheoryFeedback passes
   "UI Unit Tests" with "Gate". The image jobs are now "Build image (server)",
   "Build image (ui)", "Verify", "Publish image (server)" and
   "Publish image (ui)".
+- A processed full refund of the current period ends Premium (H15), provider
+  syncs no longer hold the user lock during the call (M11) and failing payment
+  rows rotate behind new ones (R13). Re-run `prisma/rls/003` and
+  `prisma/audit/001` on existing databases. Known limit: several worker replicas
+  may list the same expired subscription; syncs are serialised, so the cost is
+  duplicate provider reads.

@@ -63,6 +63,9 @@ BEGIN
     WHEN 'payment.subscription_cancelled' THEN
       IF resource_type <> 'payment_subscription' THEN RAISE EXCEPTION 'Invalid audit resource' USING ERRCODE = '22023'; END IF;
       allowed_keys := ARRAY[]::text[]; required_keys := ARRAY[]::text[];
+    WHEN 'payment.refund_ended_access' THEN
+      IF resource_type <> 'payment_subscription' OR actor_type <> 'PROVIDER' THEN RAISE EXCEPTION 'Invalid audit resource or actor' USING ERRCODE = '22023'; END IF;
+      allowed_keys := ARRAY[]::text[]; required_keys := ARRAY[]::text[];
     WHEN 'payment.refund_requested' THEN
       IF resource_type <> 'payment_refund' OR actor_type <> 'ADMIN' THEN RAISE EXCEPTION 'Invalid audit resource or actor' USING ERRCODE = '22023'; END IF;
       allowed_keys := ARRAY['chargeId', 'amountMinor', 'currency']; required_keys := allowed_keys;

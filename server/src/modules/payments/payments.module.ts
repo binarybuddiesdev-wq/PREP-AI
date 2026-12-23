@@ -5,6 +5,7 @@ import { AuditModule } from '@/modules/audit/audit.module.js';
 import { PaymentsController, RazorpayWebhookController } from './payments.controller.js';
 import { PaymentEntitlementService } from './payment-entitlement.service.js';
 import { PaymentReconciliationService } from './payment-reconciliation.service.js';
+import { PaymentRefundAccessService } from './payment-refund-access.service.js';
 import { PaymentRefundService } from './payment-refund.service.js';
 import { PaymentRetentionService } from './payment-retention.service.js';
 import { PaymentSubscriptionService } from './payment-subscription.service.js';
@@ -19,6 +20,7 @@ import { RazorpayProvider } from './razorpay-provider.js';
     RazorpayProvider,
     PaymentEntitlementService,
     PaymentSubscriptionService,
+    PaymentRefundAccessService,
     PaymentRefundService,
     PaymentWebhookService,
     PaymentReconciliationService,

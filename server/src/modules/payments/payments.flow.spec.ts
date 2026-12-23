@@ -549,6 +549,7 @@ describe('payment services webhook intake', () => {
       $executeRaw: vi.fn(),
       paymentWebhookEvent: { findFirst: vi.fn().mockResolvedValue(event), update: vi.fn() },
       paymentSubscription: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue(local),
         findMany: vi.fn().mockResolvedValue([
           {
@@ -680,6 +681,7 @@ describe('payment services webhook intake', () => {
       $executeRaw: vi.fn(),
       paymentWebhookEvent: { findFirst: vi.fn().mockResolvedValue(event), update: vi.fn() },
       paymentSubscription: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue(local),
         findMany: vi.fn().mockResolvedValue([]),
         update: vi.fn().mockResolvedValue({
@@ -748,6 +750,7 @@ describe('payment services webhook intake', () => {
       $executeRaw: vi.fn(),
       paymentWebhookEvent: { findFirst: vi.fn().mockResolvedValue(event), update: vi.fn() },
       paymentSubscription: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue(oldSubscription),
         update: vi.fn(),
         findMany: vi.fn().mockResolvedValue([
@@ -808,6 +811,7 @@ describe('payment services webhook intake', () => {
       $executeRaw: vi.fn(),
       paymentWebhookEvent: { findFirst: vi.fn().mockResolvedValue(event), update: vi.fn() },
       paymentSubscription: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue(local),
         findMany: vi.fn().mockResolvedValue([
           {
@@ -841,7 +845,7 @@ describe('payment services webhook intake', () => {
     await service.processWebhookEvent('user_1', 'evt_1');
     expect(mongo.user.update).not.toHaveBeenCalled();
     expect(mongo.inAppNotification.create).not.toHaveBeenCalled();
-    expect(tx.paymentSubscription.update).toHaveBeenCalledOnce();
+    expect(tx.paymentSubscription.updateMany).toHaveBeenCalledOnce();
   });
 
   it('reconciles queued inbox events after a missed dispatch', async () => {
@@ -1570,6 +1574,7 @@ describe('payment services full refunds', () => {
   const setup = (existingRefund: Record<string, unknown> | null = null) => {
     const tx = {
       $executeRaw: vi.fn(),
+      paymentSubscription: { findFirst: vi.fn().mockResolvedValue(null) },
       paymentCharge: {
         findFirst: vi.fn().mockResolvedValue(charge),
         findUnique: vi.fn().mockResolvedValue(charge),
@@ -1787,6 +1792,7 @@ describe('payment services full refunds', () => {
     };
     const tx = {
       $executeRaw: vi.fn(),
+      paymentCharge: { findFirst: vi.fn().mockResolvedValue(null) },
       paymentRefund: {
         update: vi.fn().mockResolvedValue({ ...refundIntent, status: 'processed' }),
       },
@@ -1844,6 +1850,7 @@ describe('payment services full refunds', () => {
     };
     const tx = {
       $executeRaw: vi.fn(),
+      paymentCharge: { findFirst: vi.fn().mockResolvedValue(null) },
       paymentRefund: {
         update: vi.fn().mockResolvedValue({ ...refundIntent, status: 'processed' }),
       },

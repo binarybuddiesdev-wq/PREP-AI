@@ -72,3 +72,16 @@ test('server and UI agree on the API error codes', () => {
   assert.ok(server.length > 0);
   assert.deepEqual(codes('ui/src/core/api/errorCodes.ts'), server);
 });
+
+test('the database and the application allow the same audit actions', () => {
+  const read = (file) => readFileSync(fromRoot(file), 'utf8');
+  const actions = (source, pattern) => [...source.matchAll(pattern)].map(([, name]) => name).sort();
+  const inSql = actions(
+    read('server/prisma/audit/001-audit-log-controls.sql'),
+    /WHEN '([a-z_]+\.[a-z_]+)' THEN/g
+  );
+  const source = read('server/src/modules/audit/audit-log.service.ts');
+  const union = source.slice(source.indexOf('TAuditAction'), source.indexOf('TAuditResourceType'));
+  assert.ok(inSql.length > 0);
+  assert.deepEqual(actions(union, /\| '([a-z_]+\.[a-z_]+)'/g), inSql);
+});
