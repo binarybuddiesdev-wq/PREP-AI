@@ -12,7 +12,10 @@ const storageKey = (userId: string, problemId: string) =>
 const readDrafts = (key: string): TDrafts => {
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(key) ?? '{}');
-    return typeof stored === 'object' && stored !== null ? (stored as TDrafts) : {};
+    if (typeof stored !== 'object' || stored === null) return {};
+    return Object.fromEntries(
+      Object.entries(stored).filter(([, code]) => typeof code === 'string')
+    );
   } catch {
     return {};
   }

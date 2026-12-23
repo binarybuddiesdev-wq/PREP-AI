@@ -46,4 +46,13 @@ describe('useCodeDrafts', () => {
 
     expect(open().result.current.drafts).toEqual({});
   });
+
+  it('should ignore a stored value that is not code', () => {
+    window.localStorage.setItem(
+      'prepai:code-draft:user_a:problem_1',
+      JSON.stringify({ javascript: 5, python: 'print(1)' })
+    );
+
+    expect(open().result.current.drafts).toEqual({ python: 'print(1)' });
+  });
 });
