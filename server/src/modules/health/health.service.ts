@@ -7,9 +7,13 @@ import { RedisService } from '@/common/redis/redis.service.js';
 import type { IDependencyReport, IReadinessReport, ILivenessReport } from './health.types.js';
 
 const PING_TIMEOUT_MS = 1000;
+// The probe is public and not rate limited, so callers share one recent answer.
+const READINESS_CACHE_MS = 5_000;
 
 @Injectable()
 export class HealthService {
+  private recentReadiness?: { startedAt: number; report: Promise<IReadinessReport> };
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly postgres: PrismaPostgresqlService,
@@ -26,7 +30,15 @@ export class HealthService {
     };
   }
 
-  async readiness(): Promise<IReadinessReport> {
+  readiness(): Promise<IReadinessReport> {
+    const now = Date.now();
+    if (!this.recentReadiness || now - this.recentReadiness.startedAt >= READINESS_CACHE_MS) {
+      this.recentReadiness = { startedAt: now, report: this.checkReadiness() };
+    }
+    return this.recentReadiness.report;
+  }
+
+  private async checkReadiness(): Promise<IReadinessReport> {
     const [mongo, postgres, redis] = await Promise.all([
       this.checkMongo(),
       this.checkPostgres(),

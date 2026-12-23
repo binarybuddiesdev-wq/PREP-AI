@@ -73,6 +73,10 @@ export default tseslint.config(
             "Decorator > CallExpression[callee.name='UsePipes'] > NewExpression[callee.name='ZodValidationPipe']",
           message: 'Put the schema on the parameter: @Body(new ZodValidationPipe(schema)).',
         },
+        {
+          selector: "Decorator > CallExpression[callee.name='Cron']",
+          message: 'Use @WorkerCron so replicas without background work skip the job.',
+        },
       ],
 
       // Backend NestJS module boundaries — see `docs/architecture/architecture.md` §3.

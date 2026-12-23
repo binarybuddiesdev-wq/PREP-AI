@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentSubscriptionService } from './payment-subscription.service.js';
+import { ProviderSearchExhaustedError } from './razorpay-provider.js';
 
 const tx = vi.hoisted(() => ({
   paymentSubscription: {
@@ -128,10 +129,9 @@ describe('recovering a subscription request the provider never answered', () => 
 
     await start('key-second-22');
 
-    expect(tx.paymentSubscription.update).toHaveBeenCalledWith({
-      where: { id: 'local_1' },
-      data: { status: 'expired' },
-    });
+    expect(tx.paymentSubscription.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'expired' } })
+    );
     expect(provider.createSubscription).toHaveBeenCalledOnce();
   });
 
@@ -140,6 +140,7 @@ describe('recovering a subscription request the provider never answered', () => 
     async (status) => {
       const current = { ...abandoned, status, razorpaySubscriptionId: 'sub_remote' };
       tx.paymentSubscription.findFirst.mockResolvedValue(current);
+      provider.fetchSubscription.mockResolvedValue({ ...remote, status });
       provider.cancelSubscription.mockResolvedValue({ ...remote, status: 'cancelled' });
 
       await service.cancelCurrentSubscription('user_1');
@@ -157,5 +158,82 @@ describe('recovering a subscription request the provider never answered', () => 
     tx.paymentSubscription.findFirst.mockResolvedValue(abandoned);
 
     await expect(service.cancelCurrentSubscription('user_1')).rejects.toThrow(ConflictException);
+  });
+
+  it('should not expire a row another request has since moved on', async () => {
+    tx.paymentSubscription.findMany.mockResolvedValue([abandoned]);
+    provider.findSubscriptionByRequest.mockResolvedValue(undefined);
+    tx.paymentSubscription.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    provider.createSubscription.mockResolvedValue({
+      ...remote,
+      notes: { prepai_user_id: 'user_1', prepai_request_id: 'key-second-22' },
+    });
+
+    await start('key-second-22');
+
+    expect(tx.paymentSubscription.updateMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        status: 'creating',
+        razorpaySubscriptionId: null,
+        updatedAt: expect.any(Date),
+      }),
+      data: { status: 'expired' },
+    });
+  });
+
+  it('should restore a locally expired row when the provider answers late', async () => {
+    tx.paymentSubscription.findUnique.mockImplementation(async ({ where }) =>
+      where.id ? { ...abandoned, status: 'expired' } : null
+    );
+    provider.createSubscription.mockResolvedValue({
+      ...remote,
+      notes: { prepai_user_id: 'user_1', prepai_request_id: 'key-second-22' },
+    });
+
+    await start('key-second-22');
+
+    expect(tx.paymentSubscription.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ razorpaySubscriptionId: 'sub_remote', status: 'created' }),
+      })
+    );
+  });
+
+  it('should not block the user for good when the provider list is too long to search', async () => {
+    provider.findSubscriptionByRequest.mockRejectedValue(new ProviderSearchExhaustedError());
+
+    await start(abandoned.idempotencyKey);
+
+    expect(logger.error).toHaveBeenCalled();
+    expect(provider.createSubscription).toHaveBeenCalledOnce();
+  });
+
+  const cancelling = (providerStatus: string, afterCancel: string) => {
+    tx.paymentSubscription.findFirst.mockResolvedValue({
+      ...abandoned,
+      status: 'created',
+      razorpaySubscriptionId: 'sub_remote',
+    });
+    provider.fetchSubscription.mockResolvedValue({ ...remote, status: providerStatus });
+    provider.cancelSubscription.mockResolvedValue({ ...remote, status: afterCancel });
+  };
+
+  it('should keep a period just paid for when our row has not caught up', async () => {
+    cancelling('active', 'active');
+
+    await service.cancelCurrentSubscription('user_1');
+
+    expect(provider.cancelSubscription).toHaveBeenCalledWith('sub_remote', true);
+  });
+
+  it('should not report an immediate cancellation the provider did not make', async () => {
+    cancelling('created', 'active');
+    provider.fetchSubscription.mockResolvedValue({ ...remote, status: 'created' });
+
+    await expect(service.cancelCurrentSubscription('user_1')).rejects.toThrow();
+
+    expect(tx.paymentSubscription.update).not.toHaveBeenCalled();
   });
 });

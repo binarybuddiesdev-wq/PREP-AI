@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronExpression } from '@nestjs/schedule';
+import { WorkerCron } from '@/common/jobs/worker-cron.decorator.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { NotificationsService } from './notifications.service.js';
 
@@ -12,7 +13,7 @@ export class EmailReminderScheduler {
     @InjectPinoLogger(EmailReminderScheduler.name) private readonly logger: PinoLogger
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @WorkerCron(CronExpression.EVERY_MINUTE)
   async scheduleDueReminders(): Promise<void> {
     if (!this.config.get<boolean>('JOBS_WORKER_ENABLED', true)) return;
     try {
@@ -22,7 +23,7 @@ export class EmailReminderScheduler {
     }
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_2AM)
+  @WorkerCron(CronExpression.EVERY_DAY_AT_2AM)
   async cleanupExpiredNotifications(): Promise<void> {
     if (!this.config.get<boolean>('JOBS_WORKER_ENABLED', true)) return;
     try {

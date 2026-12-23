@@ -79,12 +79,6 @@ export class PaymentEntitlementService {
     });
     if (!user) throw new Error('Subscription owner profile is not available for role projection');
 
-    // Earlier versions filed these under the Clerk id, where the inbox never looks.
-    await this.mongo.inAppNotification.updateMany({
-      where: { userId },
-      data: { userId: user.id },
-    });
-
     if (projection.graceOnly) return;
 
     const nextRole = resolveEntitledRole(user.role, projection.hasPaid);

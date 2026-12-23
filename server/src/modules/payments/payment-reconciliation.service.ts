@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronExpression } from '@nestjs/schedule';
+import { WorkerCron } from '@/common/jobs/worker-cron.decorator.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { JOB_QUEUE_NAMES } from '@/common/jobs/job-queue.constants.js';
 import { JobQueueService } from '@/common/jobs/job-queue.service.js';
@@ -47,7 +48,7 @@ export class PaymentReconciliationService {
     );
   }
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @WorkerCron(CronExpression.EVERY_MINUTE)
   async reconcilePendingPayments(): Promise<void> {
     if (!this.postgres.workerClient_) return;
     await this.redispatchPendingEvents();

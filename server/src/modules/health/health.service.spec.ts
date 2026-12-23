@@ -223,4 +223,16 @@ describe('HealthService', () => {
       expect(result.checks.postgres.status).toBe('down');
     });
   });
+
+  describe('readiness caching', () => {
+    it('should answer repeated probes from one check, then look again', async () => {
+      vi.useFakeTimers();
+      const first = service.readiness();
+
+      expect(service.readiness()).toBe(first);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(service.readiness()).not.toBe(first);
+      vi.useRealTimers();
+    });
+  });
 });

@@ -103,6 +103,24 @@ describe('RazorpayProvider', () => {
     expect(razorpayMocks.fetch).toHaveBeenCalledWith('sub_123');
   });
 
+  it('gives up on a provider call that never answers', async () => {
+    vi.useFakeTimers();
+    razorpayMocks.fetch.mockReturnValueOnce(new Promise(() => undefined));
+    const provider = createProvider({
+      RAZORPAY_KEY_ID: 'key_test',
+      RAZORPAY_KEY_SECRET: 'secret_test',
+      RAZORPAY_PLAN_ID_MONTHLY: 'plan_monthly',
+      RAZORPAY_PLAN_ID_YEARLY: 'plan_yearly',
+      RAZORPAY_WEBHOOK_SECRET: 'webhook_secret',
+    });
+
+    const outcome = expect(provider.fetchSubscription('sub_123')).rejects.toThrow('in time');
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    await outcome;
+    vi.useRealTimers();
+  });
+
   it('asks Razorpay to cancel only at the end of the billing cycle', async () => {
     const provider = createProvider({
       RAZORPAY_KEY_ID: 'key_test',

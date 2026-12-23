@@ -1,4 +1,5 @@
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronExpression } from '@nestjs/schedule';
+import { WorkerCron } from '@/common/jobs/worker-cron.decorator.js';
 import { Logger } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service.js';
 import { IDEMPOTENCY_REPLAY_WINDOW_MS } from './idempotency.constants.js';
@@ -8,7 +9,7 @@ export class MongoIdempotencyCleanupScheduler {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @Cron(CronExpression.EVERY_HOUR)
+  @WorkerCron(CronExpression.EVERY_HOUR)
   async cleanupExpiredOperations(): Promise<number> {
     try {
       const now = new Date();

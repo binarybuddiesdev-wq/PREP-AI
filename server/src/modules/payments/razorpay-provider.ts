@@ -55,8 +55,33 @@ interface IRazorpayClient {
 }
 
 const SEARCH_PAGE_SIZE = 100;
+// Well under the 45 s sync transaction and the 60 s after which a request counts as abandoned.
+const PROVIDER_TIMEOUT_MS = 15_000;
+
+// The SDK sets no HTTP timeout. A late success is found again by the request lookup.
+const withTimeout = async <T>(call: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      call,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Razorpay did not answer in time')),
+          PROVIDER_TIMEOUT_MS
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 const MAX_SEARCH_PAGES = 10;
-const SEARCH_WINDOW_SECONDS = 3_600;
+
+export class ProviderSearchExhaustedError extends Error {
+  constructor() {
+    super('Too many subscriptions to prove that none matches the request');
+  }
+}
 
 @Injectable()
 export class RazorpayProvider {
@@ -106,36 +131,40 @@ export class RazorpayProvider {
     idempotencyKey: string
   ): Promise<IRazorpaySubscription> {
     const client = this.requireClient();
-    return client.subscriptions.create({
-      plan_id: this.getPlanId(plan),
-      total_count: plan === 'monthly' ? 120 : 10,
-      quantity: 1,
-      customer_notify: 1,
-      notes: { prepai_user_id: userId, prepai_request_id: idempotencyKey },
-    });
+    return withTimeout(
+      client.subscriptions.create({
+        plan_id: this.getPlanId(plan),
+        total_count: plan === 'monthly' ? 120 : 10,
+        quantity: 1,
+        customer_notify: 1,
+        notes: { prepai_user_id: userId, prepai_request_id: idempotencyKey },
+      })
+    );
   }
 
   async fetchSubscription(subscriptionId: string): Promise<IRazorpaySubscription> {
-    return this.requireClient().subscriptions.fetch(subscriptionId);
+    return withTimeout(this.requireClient().subscriptions.fetch(subscriptionId));
   }
 
   /** The provider cannot filter by note, so the creation window is listed and searched. */
   async findSubscriptionByRequest(input: {
     userId: string;
-    plan: TPaymentPlanKey;
+    planId: string;
     idempotencyKey: string;
     requestedAt: Date;
   }): Promise<IRazorpaySubscription | undefined> {
     const client = this.requireClient();
     const from = Math.floor(input.requestedAt.getTime() / 1000) - 60;
     for (let page = 0; page < MAX_SEARCH_PAGES; page += 1) {
-      const { items } = await client.subscriptions.all({
-        plan_id: this.getPlanId(input.plan),
-        from,
-        to: from + SEARCH_WINDOW_SECONDS,
-        count: SEARCH_PAGE_SIZE,
-        skip: page * SEARCH_PAGE_SIZE,
-      });
+      const { items } = await withTimeout(
+        client.subscriptions.all({
+          // No upper bound: a retried create can land long after the row was written.
+          plan_id: input.planId,
+          from,
+          count: SEARCH_PAGE_SIZE,
+          skip: page * SEARCH_PAGE_SIZE,
+        })
+      );
       const match = items.find(
         ({ notes }) =>
           notes?.['prepai_user_id'] === input.userId &&
@@ -143,16 +172,18 @@ export class RazorpayProvider {
       );
       if (match || items.length < SEARCH_PAGE_SIZE) return match;
     }
-    throw new Error('Too many subscriptions to prove that none matches the request');
+    throw new ProviderSearchExhaustedError();
   }
 
   async cancelSubscription(
     subscriptionId: string,
     atCycleEnd: boolean
   ): Promise<IRazorpaySubscription> {
-    return this.requireClient().subscriptions.cancel(subscriptionId, {
-      cancel_at_cycle_end: atCycleEnd,
-    });
+    return withTimeout(
+      this.requireClient().subscriptions.cancel(subscriptionId, {
+        cancel_at_cycle_end: atCycleEnd,
+      })
+    );
   }
 
   async refundPayment(paymentId: string, idempotencyKey: string): Promise<IRazorpayRefund> {
@@ -192,11 +223,13 @@ export class RazorpayProvider {
   }
 
   async fetchRefund(refundId: string): Promise<IRazorpayRefund> {
-    return this.requireApiClient().refunds.fetch(refundId);
+    return withTimeout(this.requireApiClient().refunds.fetch(refundId));
   }
 
   async fetchRefundsForPayment(paymentId: string): Promise<IRazorpayRefund[]> {
-    const result = await this.requireApiClient().refunds.all({ payment_id: paymentId, count: 100 });
+    const result = await withTimeout(
+      this.requireApiClient().refunds.all({ payment_id: paymentId, count: 100 })
+    );
     return result.items;
   }
 

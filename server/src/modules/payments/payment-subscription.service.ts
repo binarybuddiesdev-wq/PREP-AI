@@ -5,7 +5,6 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { TPaymentPlanKey } from './razorpay-provider.js';
 import { isProviderStateUnknown } from './payment-provider-errors.js';
 import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -24,7 +23,7 @@ import {
 } from '@/common/utils/payment-subscription-filters.js';
 import { runWithUserLock } from './payment-user-lock.js';
 import type { IRazorpaySubscription } from './razorpay-provider.js';
-import { RazorpayProvider } from './razorpay-provider.js';
+import { ProviderSearchExhaustedError, RazorpayProvider } from './razorpay-provider.js';
 import { decideSubscriptionRequest } from './subscription-request.js';
 
 type TSubscriptionResponse = ReturnType<typeof toSubscriptionResponse>;
@@ -209,20 +208,32 @@ export class PaymentSubscriptionService {
       })
     );
     for (const row of rows) {
-      if (!(await this.claimAbandoned(userId, row.id))) continue;
+      const claimedAt = await this.claimAbandoned(userId, row.id);
+      if (!claimedAt) continue;
       const remote = await this.findAtProvider(row);
       if (remote) {
         await this.recordProviderSubscription(userId, row.id, remote);
         continue;
       }
+      // Only if nothing has happened to the row since it was claimed.
       await runWithUserLock(this.postgres, { userId }, (tx) =>
-        tx.paymentSubscription.update({ where: { id: row.id }, data: { status: 'expired' } })
+        tx.paymentSubscription.updateMany({
+          where: {
+            id: row.id,
+            userId,
+            status: 'creating',
+            razorpaySubscriptionId: null,
+            updatedAt: claimedAt,
+          },
+          data: { status: 'expired' },
+        })
       );
     }
   }
 
   // Touching the row makes this caller its only owner until it looks abandoned again.
   private async claimAbandoned(userId: string, localSubscriptionId: string) {
+    const claimedAt = new Date();
     const { count } = await runWithUserLock(this.postgres, { userId }, (tx) =>
       tx.paymentSubscription.updateMany({
         where: {
@@ -232,19 +243,29 @@ export class PaymentSubscriptionService {
           razorpaySubscriptionId: null,
           updatedAt: { lt: new Date(Date.now() - ABANDONED_AFTER_MS) },
         },
-        data: { updatedAt: new Date() },
+        data: { updatedAt: claimedAt },
       })
     );
-    return count === 1;
+    return count === 1 ? claimedAt : null;
   }
 
-  private findAtProvider(row: PaymentSubscription) {
-    return this.provider.findSubscriptionByRequest({
-      userId: row.userId,
-      plan: row.planKey as TPaymentPlanKey,
-      idempotencyKey: row.idempotencyKey,
-      requestedAt: row.createdAt,
-    });
+  private async findAtProvider(row: PaymentSubscription) {
+    try {
+      return await this.provider.findSubscriptionByRequest({
+        userId: row.userId,
+        planId: row.razorpayPlanId,
+        idempotencyKey: row.idempotencyKey,
+        requestedAt: row.createdAt,
+      });
+    } catch (error) {
+      if (!(error instanceof ProviderSearchExhaustedError)) throw error;
+      // Nobody was given a link to an unrecorded subscription, so it cannot be paid.
+      this.logger.error(
+        { userId: row.userId, subscriptionId: row.id },
+        'Could not search all provider subscriptions; reconcile this request manually'
+      );
+      return undefined;
+    }
   }
 
   private reserveSubscriptionRequest(
@@ -294,8 +315,9 @@ export class PaymentSubscriptionService {
       });
       if (!current) throw new NotFoundException('Payment subscription was not found');
 
+      // A row expired while the provider was slow takes the real state back.
       const isFirstProviderResponse =
-        current.status === 'creating' && !current.razorpaySubscriptionId;
+        ['creating', 'expired'].includes(current.status) && !current.razorpaySubscriptionId;
       return tx.paymentSubscription.update({
         where: { id: localSubscriptionId },
         data: isFirstProviderResponse
@@ -337,27 +359,39 @@ export class PaymentSubscriptionService {
     userId: string,
     subscription: PaymentSubscription
   ): Promise<TSubscriptionResponse> {
-    const { remote, status } = await this.requestProviderCancellation(userId, subscription);
+    const atCycleEnd = await this.hasRunningCycle(userId, subscription);
+    const { remote, status } = await this.requestProviderCancellation(
+      userId,
+      subscription,
+      atCycleEnd
+    );
     return this.recordCancellation({
       userId,
       localSubscriptionId: subscription.id,
       remote,
       status,
-      atCycleEnd: endsWithCycle(subscription),
+      atCycleEnd,
     });
+  }
+
+  // Only an active subscription has a paid cycle to run out. A late webhook can leave our row
+  // behind, so anything else is confirmed with the provider before ending it at once.
+  private async hasRunningCycle(userId: string, subscription: PaymentSubscription) {
+    if (subscription.status === 'active') return true;
+    const remote = await this.provider.fetchSubscription(subscription.razorpaySubscriptionId!);
+    assertProviderSubscriptionIdentity(remote, subscription, userId);
+    return normalizeProviderStatus(remote.status) === 'active';
   }
 
   private async requestProviderCancellation(
     userId: string,
-    subscription: PaymentSubscription
+    subscription: PaymentSubscription,
+    atCycleEnd: boolean
   ): Promise<{ remote: IRazorpaySubscription; status: TCancelledProviderStatus }> {
     const providerSubscriptionId = subscription.razorpaySubscriptionId!;
     let remote: IRazorpaySubscription;
     try {
-      remote = await this.provider.cancelSubscription(
-        providerSubscriptionId,
-        endsWithCycle(subscription)
-      );
+      remote = await this.provider.cancelSubscription(providerSubscriptionId, atCycleEnd);
     } catch (cancelError) {
       // The provider may complete cancellation but lose the response. A fetch confirms that
       // ambiguous result without issuing another mutation.
@@ -366,13 +400,14 @@ export class PaymentSubscriptionService {
       const confirmedEnd = epochDate(remote.current_end) ?? subscription.currentEnd;
       const isCancellationConfirmed =
         normalizeProviderStatus(remote.status) === 'cancelled' &&
-        (!endsWithCycle(subscription) || (confirmedEnd !== null && confirmedEnd > new Date()));
+        (!atCycleEnd || (confirmedEnd !== null && confirmedEnd > new Date()));
       if (!isCancellationConfirmed) throw cancelError;
     }
 
     assertProviderSubscriptionIdentity(remote, subscription, userId);
     const status = normalizeProviderStatus(remote.status);
-    if (status !== 'active' && status !== 'cancelled') {
+    // A cycle-end cancel stays active until then; an immediate one must be cancelled now.
+    if (status !== 'cancelled' && !(atCycleEnd && status === 'active')) {
       throw new Error('Razorpay returned an unexpected status after cancellation');
     }
     return { remote, status };
@@ -418,9 +453,6 @@ export class PaymentSubscriptionService {
     });
   }
 }
-
-// Only an active subscription has a paid cycle to run out; anything else is cancelled at once.
-const endsWithCycle = (subscription: { status: string }) => subscription.status === 'active';
 
 function assertProviderSubscriptionIdentity(
   remote: IRazorpaySubscription,

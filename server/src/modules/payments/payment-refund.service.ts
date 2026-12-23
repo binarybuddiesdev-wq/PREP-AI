@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronExpression } from '@nestjs/schedule';
+import { WorkerCron } from '@/common/jobs/worker-cron.decorator.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { appendAuditLog, asAuditLogClient } from '@/modules/audit/audit-log.service.js';
@@ -70,7 +71,7 @@ export class PaymentRefundService {
     return toRefundResponse(await this.recordProviderRefund(intent, remote));
   }
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @WorkerCron(CronExpression.EVERY_MINUTE)
   async reconcilePendingRefunds(): Promise<void> {
     if (!this.postgres.workerClient_) return;
     const pending = await this.postgres.claimPendingPaymentRefunds(RECONCILIATION_BATCH_SIZE);

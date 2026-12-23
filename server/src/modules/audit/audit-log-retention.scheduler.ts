@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronExpression } from '@nestjs/schedule';
+import { WorkerCron } from '@/common/jobs/worker-cron.decorator.js';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { getErrorName } from '@/common/utils/error-name.js';
 
@@ -9,7 +10,7 @@ export class AuditLogRetentionScheduler {
 
   constructor(private readonly postgres: PrismaPostgresqlService) {}
 
-  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  @WorkerCron(CronExpression.EVERY_DAY_AT_4AM)
   async cleanup(): Promise<void> {
     const client = this.postgres.client_;
     if (!client) return;
