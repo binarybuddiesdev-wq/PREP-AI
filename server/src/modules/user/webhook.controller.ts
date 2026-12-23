@@ -92,7 +92,8 @@ export class WebhookController {
     switch (event.type) {
       case 'user.created': {
         const user = await this.userService.createUser(event.data);
-        this.logger.info({ userId: user?.id }, 'User created via webhook');
+        // Null when a late delivery for a deleted account was ignored.
+        if (user) this.logger.info({ userId: user.id }, 'User created via webhook');
         return { received: true, userId: user?.id };
       }
       case 'user.updated': {

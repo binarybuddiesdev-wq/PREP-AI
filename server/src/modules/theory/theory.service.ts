@@ -353,10 +353,10 @@ export class TheoryService {
           data: { questionsAnswered: { increment: 1 } },
         });
         if (slot.count === 0) throw new ConflictException(THEORY_QUESTIONS_LIMIT_EXCEEDED);
-        // The row update above serialises submissions, so this cannot race. A failed
-        // evaluation may be answered again.
+        // The row update above serialises submissions, so this cannot race. A second answer
+        // would use a second slot, so a failed evaluation is not re-answered either.
         const answered = await tx.theoryAnswer.count({
-          where: { sessionId, questionId: dto.questionId, status: { not: 'failed' } },
+          where: { sessionId, questionId: dto.questionId },
         });
         if (answered > 0) throw new ConflictException(THEORY_QUESTION_ALREADY_ANSWERED);
 

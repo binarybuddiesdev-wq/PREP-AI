@@ -183,8 +183,8 @@ Persist a user's answer and queue AI evaluation. The response returns immediatel
 }
 ```
 
-A question outside the session is a 400. A second answer to a question whose
-evaluation has not failed is a 409.
+A question outside the session is a 400. A second answer to the same question is
+a 409.
 
 ### Response (202 Accepted)
 

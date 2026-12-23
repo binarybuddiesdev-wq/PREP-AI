@@ -1003,6 +1003,10 @@ describe('TheoryService', () => {
         service.submitAnswer('session_001', 'user_001', dto, 'request_002')
       ).rejects.toBeInstanceOf(ConflictException);
       expect(postgres.client_.theoryAnswer.create).not.toHaveBeenCalled();
+      // Whatever its evaluation status, so no question takes two slots.
+      expect(postgres.client_.theoryAnswer.count).toHaveBeenCalledWith({
+        where: { sessionId: 'session_001', questionId: 'q_001' },
+      });
     });
 
     it('returns the row another concurrent request created with the same key', async () => {
