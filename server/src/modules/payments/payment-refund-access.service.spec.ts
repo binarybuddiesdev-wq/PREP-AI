@@ -28,6 +28,12 @@ const subscription = {
   razorpaySubscriptionId: 'sub_1',
 };
 
+const providerPeriod = (startedDaysAgo: number, endsDaysAgo: number) => ({
+  status: 'active',
+  current_start: Math.floor(daysAgo(startedDaysAgo).getTime() / 1000),
+  current_end: Math.floor(daysAgo(endsDaysAgo).getTime() / 1000),
+});
+
 describe('ending access for a full refund', () => {
   const provider = { cancelSubscription: vi.fn(), fetchSubscription: vi.fn() };
   const entitlement = { projectUserEntitlement: vi.fn() };
@@ -46,6 +52,7 @@ describe('ending access for a full refund', () => {
     });
     tx.paymentSubscription.findFirst.mockResolvedValue(subscription);
     provider.cancelSubscription.mockResolvedValue({ status: 'cancelled' });
+    provider.fetchSubscription.mockResolvedValue(providerPeriod(10, -20));
   });
 
   it('should cancel at once, record it and drop Premium', async () => {
@@ -91,5 +98,30 @@ describe('ending access for a full refund', () => {
     await expect(refund()).rejects.toThrow('timeout');
 
     expect(tx.paymentSubscription.update).not.toHaveBeenCalled();
+  });
+
+  it('should end access for a renewal our row has not heard about yet', async () => {
+    tx.paymentSubscription.findFirst.mockResolvedValue({
+      ...subscription,
+      currentStart: daysAgo(31),
+      currentEnd: daysAgo(1),
+    });
+    tx.paymentCharge.findFirst.mockResolvedValue({
+      subscriptionId: 'local_1',
+      chargedAt: daysAgo(1),
+    });
+    provider.fetchSubscription.mockResolvedValue(providerPeriod(1, -29));
+
+    await refund();
+
+    expect(provider.cancelSubscription).toHaveBeenCalledWith('sub_1', false);
+  });
+
+  it('should fail, to be retried, when the period cannot be checked', async () => {
+    provider.fetchSubscription.mockRejectedValue(new Error('provider down'));
+
+    await expect(refund()).rejects.toThrow('provider down');
+
+    expect(provider.cancelSubscription).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@/generated/postgresql-client/index.js';
+import type { PaymentSubscription, Prisma } from '@/generated/postgresql-client/index.js';
 import { appendAuditLog, asAuditLogClient } from '@/modules/audit/audit-log.service.js';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
 import { PaymentEntitlementService } from './payment-entitlement.service.js';
+import { epochDate } from './payment-provider-values.js';
 import { normalizeProviderStatus } from './payment-state.js';
 import { runWithUserLock } from './payment-user-lock.js';
 import { RazorpayProvider } from './razorpay-provider.js';
@@ -28,10 +29,12 @@ export class PaymentRefundAccessService {
   /** Safe to repeat; a failure leaves the refund open so reconciliation tries again. */
   async endAccess(payment: IRefundedPayment, workerOperationId?: string): Promise<void> {
     const scope = { userId: payment.userId, workerOperationId };
-    const target = await runWithUserLock(this.postgres, scope, (tx) =>
-      this.findRefundedPeriod(tx, payment)
+    const refunded = await runWithUserLock(this.postgres, scope, (tx) =>
+      this.findRefundedSubscription(tx, payment)
     );
-    if (!target) return;
+    if (!refunded) return;
+    const { subscription: target, chargedAt } = refunded;
+    if (!(await this.paidForCurrentPeriod(target, chargedAt))) return;
 
     if (target.status !== 'cancelled' || target.cancelAtPeriodEnd) {
       if (target.razorpaySubscriptionId) {
@@ -56,19 +59,26 @@ export class PaymentRefundAccessService {
     await this.entitlement.projectUserEntitlement(payment.userId, workerOperationId);
   }
 
-  private async findRefundedPeriod(tx: Prisma.TransactionClient, payment: IRefundedPayment) {
+  private async findRefundedSubscription(tx: Prisma.TransactionClient, payment: IRefundedPayment) {
     const { userId, razorpayPaymentId } = payment;
     const charge = await tx.paymentCharge.findFirst({ where: { userId, razorpayPaymentId } });
     if (!charge) return null;
     const subscription = await tx.paymentSubscription.findFirst({
-      where: { id: charge.subscriptionId, userId: payment.userId },
+      where: { id: charge.subscriptionId, userId },
     });
-    if (!subscription?.currentStart || !subscription.currentEnd) return null;
+    return subscription ? { subscription, chargedAt: charge.chargedAt } : null;
+  }
 
-    const coversNow =
-      subscription.currentEnd > new Date() &&
-      charge.chargedAt.getTime() >= subscription.currentStart.getTime() - PERIOD_CHARGE_MARGIN_MS;
-    return coversNow ? subscription : null;
+  // Our dates lag when a renewal webhook is late, so the provider decides which period is current.
+  private async paidForCurrentPeriod(subscription: PaymentSubscription, chargedAt: Date) {
+    const remote = subscription.razorpaySubscriptionId
+      ? await this.provider.fetchSubscription(subscription.razorpaySubscriptionId)
+      : undefined;
+    const start = epochDate(remote?.current_start) ?? subscription.currentStart;
+    const end = epochDate(remote?.current_end) ?? subscription.currentEnd;
+    // Without dates nothing can be ruled out: fail, so the refund stays open and is retried.
+    if (!start || !end) throw new Error('Cannot tell which period the refunded charge paid for');
+    return end > new Date() && chargedAt.getTime() >= start.getTime() - PERIOD_CHARGE_MARGIN_MS;
   }
 
   private async cancelAtProvider(subscriptionId: string): Promise<void> {
