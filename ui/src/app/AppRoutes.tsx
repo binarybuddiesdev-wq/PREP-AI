@@ -53,11 +53,12 @@ const TheorySessionDetailPage = lazy(() =>
   }))
 );
 // The import sits inside the condition so production builds leave the drafts out.
-const LegalDraftPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/LegalDraftPage').then((module) => ({ default: module.LegalDraftPage }))
-    )
-  : () => null;
+const LegalDraftPage =
+  import.meta.env.MODE !== 'production'
+    ? lazy(() =>
+        import('@/pages/LegalDraftPage').then((module) => ({ default: module.LegalDraftPage }))
+      )
+    : () => null;
 const NotFoundPage = lazy(() =>
   import('@/pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage }))
 );

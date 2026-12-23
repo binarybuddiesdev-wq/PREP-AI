@@ -34,6 +34,12 @@ const SUPPORTED_EVENTS = new Set([
   'subscription.completed',
 ]);
 
+/** True for a well-formed event of a type this service does not act on. */
+export function isUnhandledRazorpayEvent(input: unknown): boolean {
+  const { event } = asRecord(input);
+  return typeof event === 'string' && event !== '' && !SUPPORTED_EVENTS.has(event);
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)

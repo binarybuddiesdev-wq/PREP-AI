@@ -78,8 +78,8 @@ export class UserService {
           where: { clerkUserId: profile.clerkUserId },
         });
         if (winner) return winner;
-        const released = await this.releaseEmail(profile.email, profile.clerkUserId);
-        if (!released && attempt === MAX_CREATE_ATTEMPTS) throw error;
+        if (attempt === MAX_CREATE_ATTEMPTS) throw error;
+        await this.releaseEmail(profile.email, profile.clerkUserId);
       }
     }
   }
@@ -88,7 +88,7 @@ export class UserService {
   // merged: the old one is erased, and only once Clerk confirms it no longer exists.
   private async releaseEmail(email: string, claimantClerkUserId: string) {
     const holder = await this.prisma.user.findUnique({ where: { email } });
-    if (!holder || holder.clerkUserId === claimantClerkUserId) return false;
+    if (!holder || holder.clerkUserId === claimantClerkUserId) return;
 
     const secretKey = this.config.get<string>('CLERK_SECRET_KEY');
     if (!secretKey) {
@@ -99,7 +99,7 @@ export class UserService {
     } catch (error: unknown) {
       if ((error as { status?: number }).status !== 404) throw error;
       await this.eraseStaleAccount(holder.clerkUserId);
-      return true;
+      return;
     }
     throw new ConflictException(ACCOUNT_EMAIL_IN_USE);
   }

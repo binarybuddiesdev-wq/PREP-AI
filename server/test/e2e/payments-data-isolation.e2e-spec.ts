@@ -4,6 +4,7 @@ import {
   connectIsolationTestDatabases,
   disconnectIsolationTestDatabases,
   withTestUserContext,
+  deletePaymentLedger,
 } from './data-isolation-test-support.js';
 
 type TDatabase = Awaited<ReturnType<typeof connectIsolationTestDatabases>>;
@@ -92,13 +93,20 @@ describe('PostgreSQL payment data isolation', () => {
   }
 
   async function deletePaymentRows(userId: string) {
+    await deletePaymentLedger(userId);
     return withTestUserContext(database!, userId, async (transaction) => {
-      await transaction.paymentRefund.deleteMany({ where: { userId } });
-      await transaction.paymentCharge.deleteMany({ where: { userId } });
       await transaction.paymentWebhookEvent.deleteMany({ where: { userId } });
       await transaction.paymentSubscription.deleteMany({ where: { userId } });
     });
   }
+
+  it('refuses to let the API role delete financial records', async () => {
+    await expect(
+      withTestUserContext(database!, userA, (transaction) =>
+        transaction.paymentCharge.deleteMany({ where: { userId: userA } })
+      )
+    ).rejects.toThrow(/permission denied/i);
+  });
 
   it('shows each tenant only its own subscriptions, events, charges, and refunds', async () => {
     for (const [userId, expected] of [

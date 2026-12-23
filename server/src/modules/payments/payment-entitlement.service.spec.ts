@@ -16,7 +16,7 @@ const HOUR_MS = 3_600_000;
 describe('PaymentEntitlementService renewal grace', () => {
   const mongo = {
     user: { findUnique: vi.fn(), update: vi.fn() },
-    inAppNotification: { create: vi.fn() },
+    inAppNotification: { create: vi.fn(), updateMany: vi.fn() },
   };
   const service = new PaymentEntitlementService(mongo as never, {} as never);
 
@@ -34,6 +34,22 @@ describe('PaymentEntitlementService renewal grace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mongo.user.findUnique.mockResolvedValue({ role: 'PREMIUM' });
+  });
+
+  it('should file the billing notification under the id the inbox reads', async () => {
+    mongo.user.findUnique.mockResolvedValue({ id: 'mongo_1', role: 'PREMIUM' });
+    periodEnded(1);
+    tx.$executeRaw.mockResolvedValue(1);
+
+    await service.projectUserEntitlement('user_1');
+
+    expect(mongo.inAppNotification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: 'mongo_1' }),
+    });
+    expect(mongo.inAppNotification.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'user_1' },
+      data: { userId: 'mongo_1' },
+    });
   });
 
   it('should keep Premium inside 24 hours when the provider could not be reached', async () => {

@@ -1634,3 +1634,7 @@ session`, then passed after the label correction. TheoryFeedback passes
 - Verified: full gate, database isolation suite, one command against a real Redis.
   Not verified: live providers, signed-in screens, CI on GitHub.
 - Next: the payments batch (H4, H6, H15, R6, M11-M13, R13, R14, R37).
+- Payments, first part: billing notifications reach the inbox (H6), unhandled
+  Razorpay events are acknowledged (M12), signature failures are counted (R14)
+  and the API role can no longer delete charges or refunds (R37). Open in this
+  batch: H4, H15, R6, M11, M13, R13, Q1, Q3.

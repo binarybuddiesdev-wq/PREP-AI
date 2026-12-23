@@ -87,6 +87,7 @@ if (stacks.includes('ui')) {
     step('ui lint', 'ui', 'pnpm lint'),
     step('ui type-check', 'ui', 'pnpm exec tsc -b'),
     step('ui build', 'ui', 'pnpm build'),
+    step('ui bundle check', '.', 'node scripts/check-ui-bundle.mjs'),
     step('ui unit tests', 'ui', 'pnpm test -- --run')
   );
 }

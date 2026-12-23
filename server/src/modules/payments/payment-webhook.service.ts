@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { MetricsService } from '@/modules/metrics/metrics.service.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import type { Prisma } from '@/generated/postgresql-client/index.js';
 import { JOB_QUEUE_NAMES } from '@/common/jobs/job-queue.constants.js';
@@ -15,7 +16,10 @@ import { redactProviderError } from './payment-provider-values.js';
 import { runWithUserLock } from './payment-user-lock.js';
 import { RazorpayProvider } from './razorpay-provider.js';
 import type { IRazorpaySubscriptionEvent } from './razorpay-webhook-event.js';
-import { parseRazorpaySubscriptionEvent } from './razorpay-webhook-event.js';
+import {
+  isUnhandledRazorpayEvent,
+  parseRazorpaySubscriptionEvent,
+} from './razorpay-webhook-event.js';
 import { verifyRazorpayWebhookSignature } from './razorpay-webhook-signature.js';
 
 const MAX_WEBHOOK_EVENT_ID_LENGTH = 200;
@@ -28,6 +32,7 @@ export class PaymentWebhookService {
     private readonly postgres: PrismaPostgresqlService,
     private readonly provider: RazorpayProvider,
     private readonly jobs: JobQueueService,
+    private readonly metrics: MetricsService,
     @InjectPinoLogger(PaymentWebhookService.name) private readonly logger: PinoLogger
   ) {}
 
@@ -43,7 +48,13 @@ export class PaymentWebhookService {
     }
     const validEventId = requireValidEventId(eventId);
     const verifiedBody = await this.requireValidSignature(rawBody, signature);
-    const event = parseWebhookEvent(verifiedBody);
+    const payload = parseWebhookJson(verifiedBody);
+    if (isUnhandledRazorpayEvent(payload)) {
+      const { event } = payload as { event: string };
+      this.logger.info({ eventType: event.slice(0, 100) }, 'Ignoring unhandled Razorpay event');
+      return { received: true };
+    }
+    const event = parseRazorpaySubscriptionEvent(payload);
 
     const eventRow = await this.persistEvent(validEventId, event);
     await this.dispatchReconciliation(validEventId, eventRow);
@@ -61,6 +72,7 @@ export class PaymentWebhookService {
       return rawBody;
     }
 
+    this.metrics.recordWebhookSignatureFailure('razorpay');
     try {
       await appendAuditLog(asAuditLogClient(this.postgres.client_), {
         actorType: 'ANONYMOUS',
@@ -226,11 +238,10 @@ function requireValidEventId(eventId: string | undefined): string {
   return eventId;
 }
 
-function parseWebhookEvent(verifiedBody: Buffer): IRazorpaySubscriptionEvent {
+function parseWebhookJson(verifiedBody: Buffer): unknown {
   try {
-    return parseRazorpaySubscriptionEvent(JSON.parse(verifiedBody.toString('utf8')) as unknown);
-  } catch (error) {
-    if (error instanceof BadRequestException) throw error;
+    return JSON.parse(verifiedBody.toString('utf8')) as unknown;
+  } catch {
     throw new BadRequestException('Invalid Razorpay webhook payload');
   }
 }

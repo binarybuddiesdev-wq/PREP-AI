@@ -1,3 +1,4 @@
+import { PrismaClient as PostgresAdminClient } from '../../src/generated/postgresql-client/index.js';
 import { randomUUID } from 'node:crypto';
 import { PrismaPostgresqlService, PrismaService } from '../../src/prisma/prisma.service.js';
 import type { Prisma } from '../../src/generated/postgresql-client/index.js';
@@ -92,5 +93,16 @@ function assertTestDatabaseUrl(name: string, expectedPort: string) {
   }
   if (url.pathname !== '/prepai_data_isolation_test') {
     throw new Error(`${name} must target the prepai_data_isolation_test database`);
+  }
+}
+
+/** Test cleanup only: the runtime roles may not delete financial records. */
+export async function deletePaymentLedger(userId: string) {
+  const admin = new PostgresAdminClient({ datasourceUrl: process.env['POSTGRESQL_ADMIN_URL'] });
+  try {
+    await admin.paymentRefund.deleteMany({ where: { userId } });
+    await admin.paymentCharge.deleteMany({ where: { userId } });
+  } finally {
+    await admin.$disconnect();
   }
 }

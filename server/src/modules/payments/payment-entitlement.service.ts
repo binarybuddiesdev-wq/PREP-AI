@@ -75,9 +75,15 @@ export class PaymentEntitlementService {
   ): Promise<void> {
     const user = await this.mongo.user.findUnique({
       where: { clerkUserId: userId },
-      select: { role: true },
+      select: { id: true, role: true },
     });
     if (!user) throw new Error('Subscription owner profile is not available for role projection');
+
+    // Earlier versions filed these under the Clerk id, where the inbox never looks.
+    await this.mongo.inAppNotification.updateMany({
+      where: { userId },
+      data: { userId: user.id },
+    });
 
     if (projection.graceOnly) return;
 
@@ -96,21 +102,23 @@ export class PaymentEntitlementService {
       details: { fromRole: user.role, toRole: nextRole },
     });
 
-    await this.notifyRoleChange(userId, nextRole, periodKey);
+    await this.notifyRoleChange({ clerkUserId: userId, userId: user.id, nextRole, periodKey });
     await this.mongo.user.update({ where: { clerkUserId: userId }, data: { role: nextRole } });
   }
 
-  private async notifyRoleChange(
-    userId: string,
-    nextRole: string,
-    periodKey: string
-  ): Promise<void> {
+  private async notifyRoleChange(input: {
+    clerkUserId: string;
+    userId: string;
+    nextRole: string;
+    periodKey: string;
+  }): Promise<void> {
+    const { clerkUserId, userId, nextRole, periodKey } = input;
     const isPremium = nextRole === 'PREMIUM';
     try {
       await this.mongo.inAppNotification.create({
         data: {
           userId,
-          idempotencyKey: `subscription-role:${userId}:${nextRole}:${periodKey}`,
+          idempotencyKey: `subscription-role:${clerkUserId}:${nextRole}:${periodKey}`,
           category: 'billing',
           title: isPremium ? 'Premium is active' : 'Premium access ended',
           body: isPremium

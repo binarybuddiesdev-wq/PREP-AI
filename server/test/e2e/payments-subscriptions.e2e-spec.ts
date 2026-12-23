@@ -6,6 +6,7 @@ import { RazorpayProvider } from '../../src/modules/payments/razorpay-provider.j
 import {
   connectIsolationTestDatabases,
   disconnectIsolationTestDatabases,
+  deletePaymentLedger,
 } from './data-isolation-test-support.js';
 
 type TDatabase = Awaited<ReturnType<typeof connectIsolationTestDatabases>>;
@@ -108,7 +109,8 @@ describe('Razorpay subscription persistence and role projection', () => {
       ).resolves.toMatchObject({ role: 'PREMIUM' });
       await expect(
         database!.mongo.inAppNotification.findFirst({
-          where: { userId, category: 'billing' },
+          // The inbox reads by the Mongo id, not the Clerk id.
+          where: { userId: user.id, category: 'billing' },
         })
       ).resolves.toMatchObject({
         category: 'billing',
@@ -320,12 +322,12 @@ describe('Razorpay subscription persistence and role projection', () => {
         database!.mongo.user.findUnique({ where: { clerkUserId: userId } })
       ).resolves.toMatchObject({ role: 'USER' });
     } finally {
+      await deletePaymentLedger(userId);
       await database!.postgresProvider.withTenantContext(userId, async (tx) => {
         await tx.paymentWebhookEvent.deleteMany({ where: { userId } });
-        await tx.paymentCharge.deleteMany({ where: { userId } });
         await tx.paymentSubscription.deleteMany({ where: { userId } });
       });
-      await database!.mongo.inAppNotification.deleteMany({ where: { userId } });
+      await database!.mongo.inAppNotification.deleteMany({ where: { userId: user.id } });
       await database!.mongo.user.delete({ where: { id: user.id } });
     }
   }, 30_000);

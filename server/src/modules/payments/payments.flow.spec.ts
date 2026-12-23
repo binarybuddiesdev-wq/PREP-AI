@@ -564,7 +564,7 @@ describe('payment services webhook intake', () => {
     });
     const mongo = {
       user: { findUnique: vi.fn().mockResolvedValue({ role: 'USER' }), update: vi.fn() },
-      inAppNotification: { create: vi.fn() },
+      inAppNotification: { create: vi.fn(), updateMany: vi.fn() },
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'fetchSubscription').mockResolvedValue({
@@ -687,7 +687,10 @@ describe('payment services webhook intake', () => {
     );
     const mongo = {
       user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }), update: vi.fn() },
-      inAppNotification: { create: vi.fn().mockRejectedValue(uniqueViolation) },
+      inAppNotification: {
+        create: vi.fn().mockRejectedValue(uniqueViolation),
+        updateMany: vi.fn(),
+      },
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'fetchSubscription').mockResolvedValue({
@@ -754,7 +757,7 @@ describe('payment services webhook intake', () => {
     };
     const mongo = {
       user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }), update: vi.fn() },
-      inAppNotification: { create: vi.fn() },
+      inAppNotification: { create: vi.fn(), updateMany: vi.fn() },
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'fetchSubscription').mockResolvedValue({
@@ -813,7 +816,7 @@ describe('payment services webhook intake', () => {
     };
     const mongo = {
       user: { findUnique: vi.fn().mockResolvedValue({ role: 'ADMIN' }), update: vi.fn() },
-      inAppNotification: { create: vi.fn() },
+      inAppNotification: { create: vi.fn(), updateMany: vi.fn() },
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'fetchSubscription').mockResolvedValue({
@@ -911,7 +914,7 @@ describe('payment services webhook intake', () => {
     };
     const mongo = {
       user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }), update: vi.fn() },
-      inAppNotification: { create: vi.fn() },
+      inAppNotification: { create: vi.fn(), updateMany: vi.fn() },
     };
     const service = createPaymentsServices(
       mongo as never,
@@ -997,7 +1000,7 @@ describe('payment services webhook intake', () => {
         findUnique: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ role: 'PREMIUM' }),
         update: vi.fn(),
       },
-      inAppNotification: { create: vi.fn() },
+      inAppNotification: { create: vi.fn(), updateMany: vi.fn() },
     };
     const provider = configuredProvider();
     vi.spyOn(provider, 'fetchSubscription').mockRejectedValue(new Error('Razorpay unavailable'));
@@ -1153,7 +1156,10 @@ describe('payment services subscription cancellation', () => {
       current_end: Math.floor(row.currentEnd.getTime() / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
-    const mongo = { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } };
+    const mongo = {
+      user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) },
+      inAppNotification: { updateMany: vi.fn() },
+    };
     const service = createPaymentsServices(
       mongo as never,
       postgresFor(tx) as never,
@@ -1189,7 +1195,10 @@ describe('payment services subscription cancellation', () => {
     const provider = configuredProvider();
     const cancel = vi.spyOn(provider, 'cancelSubscription');
     const service = createPaymentsServices(
-      { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
+      {
+        user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) },
+        inAppNotification: { updateMany: vi.fn() },
+      } as never,
       postgresFor(tx) as never,
       provider,
       {} as never,
@@ -1247,7 +1256,10 @@ describe('payment services subscription cancellation', () => {
       current_end: Math.floor(row.currentEnd.getTime() / 1000),
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
-    const mongo = { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } };
+    const mongo = {
+      user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) },
+      inAppNotification: { updateMany: vi.fn() },
+    };
     const service = createPaymentsServices(
       mongo as never,
       postgresFor(tx) as never,
@@ -1414,7 +1426,10 @@ describe('payment services subscription cancellation', () => {
       };
     });
     const service = createPaymentsServices(
-      { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
+      {
+        user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) },
+        inAppNotification: { updateMany: vi.fn() },
+      } as never,
       postgres as never,
       provider,
       {} as never,
@@ -1446,7 +1461,10 @@ describe('payment services subscription cancellation', () => {
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
     const service = createPaymentsServices(
-      { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
+      {
+        user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) },
+        inAppNotification: { updateMany: vi.fn() },
+      } as never,
       postgresFor(tx) as never,
       provider,
       {} as never,
@@ -1479,7 +1497,10 @@ describe('payment services subscription cancellation', () => {
       notes: { prepai_user_id: 'user_1', prepai_request_id: 'request-1' },
     });
     const service = createPaymentsServices(
-      { user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) } } as never,
+      {
+        user: { findUnique: vi.fn().mockResolvedValue({ role: 'PREMIUM' }) },
+        inAppNotification: { updateMany: vi.fn() },
+      } as never,
       postgresFor(tx) as never,
       provider,
       {} as never,

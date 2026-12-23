@@ -9,6 +9,9 @@ GRANT SELECT, UPDATE ON
 TO prepai_worker;
 
 GRANT SELECT ON public."PaymentCharge" TO prepai_api;
+GRANT SELECT, INSERT, UPDATE ON public."PaymentCharge", public."PaymentRefund" TO prepai_api;
+-- Databases rolled out earlier still hold the old DELETE privilege.
+REVOKE DELETE, TRUNCATE ON public."PaymentCharge", public."PaymentRefund" FROM prepai_api;
 
 GRANT SELECT, UPDATE, DELETE ON
   public."PaymentSubscription",

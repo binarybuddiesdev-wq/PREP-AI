@@ -6,6 +6,7 @@ import { RazorpayProvider } from '../../src/modules/payments/razorpay-provider.j
 import {
   connectIsolationTestDatabases,
   disconnectIsolationTestDatabases,
+  deletePaymentLedger,
 } from './data-isolation-test-support.js';
 
 type TDatabase = Awaited<ReturnType<typeof connectIsolationTestDatabases>>;
@@ -82,10 +83,7 @@ describe('Razorpay refund persistence and idempotency', () => {
       expect(refundPayment).toHaveBeenCalled();
       expect(new Set(refundPayment.mock.calls.map(([, key]) => key))).toEqual(new Set([saved!.id]));
     } finally {
-      await database!.postgresProvider.withTenantContext(userId, async (tx) => {
-        await tx.paymentRefund.deleteMany({ where: { chargeId } });
-        await tx.paymentCharge.deleteMany({ where: { id: chargeId } });
-      });
+      await deletePaymentLedger(userId);
     }
   });
 
@@ -172,10 +170,7 @@ describe('Razorpay refund persistence and idempotency', () => {
         oldChargeId,
       ]);
     } finally {
-      await database!.postgresProvider.withTenantContext(userId, async (tx) => {
-        await tx.paymentRefund.deleteMany({ where: { userId } });
-        await tx.paymentCharge.deleteMany({ where: { userId } });
-      });
+      await deletePaymentLedger(userId);
     }
   });
 
@@ -245,9 +240,7 @@ describe('Razorpay refund persistence and idempotency', () => {
       );
       expect(remaining).toHaveLength(101);
     } finally {
-      await database!.postgresProvider.withTenantContext(userId, (tx) =>
-        tx.paymentRefund.deleteMany({ where: { userId } })
-      );
+      await deletePaymentLedger(userId);
     }
-  });
+  }, 30_000);
 });

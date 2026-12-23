@@ -33,9 +33,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public."CodingExecution",
   public."CodingQuestion",
   public."PaymentSubscription",
-  public."PaymentWebhookEvent",
-  public."PaymentCharge",
-  public."PaymentRefund"
+  public."PaymentWebhookEvent"
 TO prepai_api;
 
 GRANT SELECT ON public."CodingQuestion" TO prepai_worker;

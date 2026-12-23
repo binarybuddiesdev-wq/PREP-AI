@@ -1,6 +1,6 @@
-import type { ILegalDraft } from '@/core';
+import type { ILegalDraftPageProps } from './LegalDraftPage.types';
 
-export const LegalDraftPage = (props: { draft: ILegalDraft }) => {
+export const LegalDraftPage = (props: ILegalDraftPageProps) => {
   const { title, sections } = props.draft;
 
   return (

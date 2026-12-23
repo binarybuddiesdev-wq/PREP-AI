@@ -54,7 +54,7 @@ export class MetricsService {
     'groupBy',
     'count',
   ]);
-  private readonly validWebhookProviders = new Set(['clerk']);
+  private readonly validWebhookProviders = new Set(['clerk', 'razorpay']);
   private readonly validClerkAuthFailureReasons = new Set([
     'missing_header',
     'invalid_header',

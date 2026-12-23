@@ -20,7 +20,8 @@ export function createPaymentsServices(
   const entitlement = new PaymentEntitlementService(mongo, postgres);
   const subscriptions = new PaymentSubscriptionService(postgres, provider, entitlement, logger);
   const refunds = new PaymentRefundService(postgres, provider, logger);
-  const webhooks = new PaymentWebhookService(postgres, provider, jobs, logger);
+  const metrics = { recordWebhookSignatureFailure: () => undefined } as never;
+  const webhooks = new PaymentWebhookService(postgres, provider, jobs, metrics, logger);
   const reconciliation = new PaymentReconciliationService(
     postgres,
     jobs,
