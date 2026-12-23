@@ -33,36 +33,23 @@ describe('AppErrorBoundary', () => {
     expect(screen.getByText('Render failed for test')).toBeInTheDocument();
   });
 
-  it('shows a recovery screen for an uncaught browser error', () => {
+  it.each([
+    ['an uncaught browser error', () => new ErrorEvent('error', { message: 'Callback failed' })],
+    [
+      'an unhandled promise rejection',
+      () => Object.assign(new Event('unhandledrejection'), { reason: new Error('Promise failed') }),
+    ],
+  ])('keeps the screen and its unsaved work after %s', (_name, makeEvent) => {
     render(
       <AppErrorBoundary>
-        <p>App content</p>
+        <textarea aria-label="Answer" defaultValue="half written" />
       </AppErrorBoundary>
     );
 
     act(() => {
-      window.dispatchEvent(new ErrorEvent('error', { message: 'Browser callback failed' }));
+      window.dispatchEvent(makeEvent());
     });
 
-    expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument();
-    expect(screen.getByText('Browser callback failed')).toBeInTheDocument();
-  });
-
-  it('shows a recovery screen for an unhandled promise rejection', () => {
-    render(
-      <AppErrorBoundary>
-        <p>App content</p>
-      </AppErrorBoundary>
-    );
-
-    act(() => {
-      const rejectionEvent = Object.assign(new Event('unhandledrejection'), {
-        reason: new Error('Promise failed'),
-      }) as PromiseRejectionEvent;
-      window.dispatchEvent(rejectionEvent);
-    });
-
-    expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument();
-    expect(screen.getByText('Promise failed')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Answer' })).toHaveValue('half written');
   });
 });

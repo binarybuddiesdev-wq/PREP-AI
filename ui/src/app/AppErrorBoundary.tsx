@@ -10,18 +10,10 @@ interface IAppErrorBoundaryState {
   error: Error | null;
 }
 
+// Only render failures replace the app. A stray background error must not discard what the
+// user is writing; the failing request or widget reports itself.
 export class AppErrorBoundary extends Component<IAppErrorBoundaryProps, IAppErrorBoundaryState> {
   public state: IAppErrorBoundaryState = { error: null };
-
-  public componentDidMount(): void {
-    window.addEventListener('error', this.handleWindowError);
-    window.addEventListener('unhandledrejection', this.handleUnhandledRejection);
-  }
-
-  public componentWillUnmount(): void {
-    window.removeEventListener('error', this.handleWindowError);
-    window.removeEventListener('unhandledrejection', this.handleUnhandledRejection);
-  }
 
   public static getDerivedStateFromError(error: Error): IAppErrorBoundaryState {
     return { error };
@@ -30,24 +22,6 @@ export class AppErrorBoundary extends Component<IAppErrorBoundaryProps, IAppErro
   public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     console.error('Uncaught application render error', error, errorInfo.componentStack);
   }
-
-  private readonly handleWindowError = (event: ErrorEvent): void => {
-    this.setState({
-      error:
-        event.error instanceof Error
-          ? event.error
-          : new Error(event.message || 'Unknown browser error'),
-    });
-  };
-
-  private readonly handleUnhandledRejection = (event: PromiseRejectionEvent): void => {
-    this.setState({
-      error:
-        event.reason instanceof Error
-          ? event.reason
-          : new Error(String(event.reason ?? 'Unknown asynchronous error')),
-    });
-  };
 
   public render(): ReactNode {
     const { error } = this.state;
