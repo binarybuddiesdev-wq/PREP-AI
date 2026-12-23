@@ -9,6 +9,7 @@ import { CodingTestCaseResult } from './CodingTestCaseResult';
 import { CodingValue } from './CodingValue';
 
 const QUEUED_EXECUTION_WARNING_MS = 45_000;
+const RUNNING_EXECUTION_WARNING_MS = 120_000;
 
 const executionActionLabel = (operation: CodingExecutionOperation) =>
   operation === 'run' ? 'Run' : 'Submit';
@@ -76,31 +77,45 @@ export const CodingOutputPanel = (props: ICodingOutputPanelProps) => {
   const [stalledExecutionId, setStalledExecutionId] = useState<string | null>(null);
   const [isOutputCleared, setOutputCleared] = useState(false);
   const argumentNames = getCodingArgumentNames(problem);
-  const isQueuedExecutionStalled =
-    execution?.status === 'queued' && stalledExecutionId === execution.id;
+  const isExecutionStalled =
+    (execution?.status === 'queued' || execution?.status === 'running') &&
+    stalledExecutionId === execution.id;
 
   useEffect(() => {
     setOutputCleared(false);
   }, [execution?.id]);
 
   useEffect(() => {
-    if (execution?.status !== 'queued') {
+    if (execution?.status !== 'queued' && execution?.status !== 'running') {
       setStalledExecutionId(null);
       return;
     }
 
     const queuedAt = Date.parse(execution.createdAt);
     if (!Number.isFinite(queuedAt)) return;
+    const patienceMs =
+      execution.status === 'queued' ? QUEUED_EXECUTION_WARNING_MS : RUNNING_EXECUTION_WARNING_MS;
 
     const timeoutId = window.setTimeout(
       () => setStalledExecutionId(execution.id),
-      Math.max(0, queuedAt + QUEUED_EXECUTION_WARNING_MS - Date.now())
+      Math.max(0, queuedAt + patienceMs - Date.now())
     );
     return () => window.clearTimeout(timeoutId);
   }, [execution?.createdAt, execution?.id, execution?.status]);
 
   const renderInFlight = (inFlight: ICodingExecution) => {
-    if (isQueuedExecutionStalled) {
+    if (isExecutionStalled && inFlight.status === 'running') {
+      // A lost runner would otherwise leave Run and Submit disabled for good.
+      return (
+        <RetryAlert
+          tone="text-[var(--accent-strong)]"
+          message="This has been running far longer than any solution should."
+          actionLabel={`${executionActionLabel(inFlight.operation)} again`}
+          onRetry={inFlight.operation === 'run' ? onRun : onSubmit}
+        />
+      );
+    }
+    if (isExecutionStalled) {
       return (
         <RetryAlert
           tone="text-[var(--accent-strong)]"
