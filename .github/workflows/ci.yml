@@ -6,60 +6,23 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
+  # cd.yml calls this workflow so an image is published only after the gate passes.
+  workflow_call:
 
 # Cancel in-flight runs of the same branch on a new push
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # ── Jobs ───────────────────────────────────────────────────────────
+# One job running scripts/gate.js, so CI and the local gate are the same list of checks.
 jobs:
-  lint:
-    name: Lint & Format Check
+  gate:
+    name: Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'pnpm'
-
-      - name: Install root dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install server dependencies
-        working-directory: server
-        run: pnpm install --frozen-lockfile
-
-      - name: Install UI dependencies
-        working-directory: ui
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint (ESLint flat config)
-        # Single root-level ESLint config covers server/ + ui/
-        # (per `eslint.config.js` at the repo root).
-        run: pnpm lint
-
-      - name: Format check (Prettier)
-        run: pnpm format:check
-
-  test-server:
-    name: Server Unit Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     services:
       # The server's CacheModule uses Redis when REDIS_HOST is set.
-      # Spin up a Redis service container so the cache import in
-      # `app.module.ts` doesn't crash. Tests that don't touch the cache
-      # will ignore it.
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']
@@ -69,10 +32,8 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      # Test-only env. Real values are not required for unit tests
-      # (mocked); these just satisfy `validateEnv` in
-      # `server/src/config/env.validation.ts`.
-      NODE_ENV: test
+      # Test-only values: unit tests mock the services; these only satisfy
+      # `validateEnv`. NODE_ENV is left unset so the UI build stays a production build.
       DATABASE_URL: mongodb://localhost:27017/prepai-test
       REDIS_HOST: localhost
       REDIS_PORT: '6379'
@@ -84,14 +45,16 @@ jobs:
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            server/pnpm-lock.yaml
+            ui/pnpm-lock.yaml
 
       - name: Install root dependencies
         run: pnpm install --frozen-lockfile
@@ -100,20 +63,20 @@ jobs:
         working-directory: server
         run: pnpm install --frozen-lockfile
 
+      - name: Install UI dependencies
+        working-directory: ui
+        run: pnpm install --frozen-lockfile
+
+      # Type-aware lint needs the generated clients, and lint is the gate's first step.
       - name: Generate Prisma clients
         working-directory: server
         run: pnpm prisma:generate
 
-      - name: Build server
-        working-directory: server
-        run: pnpm build
-
-      - name: Run server unit tests
-        working-directory: server
-        run: pnpm test
+      - name: Run the gate
+        run: node scripts/gate.js --stack all --level full
 
       - name: Upload server source maps to Sentry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SENTRY_AUTH_TOKEN != '' && env.SENTRY_ORG != '' && env.SENTRY_PROJECT != ''
+        if: github.workflow == 'ci' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SENTRY_AUTH_TOKEN != '' && env.SENTRY_ORG != '' && env.SENTRY_PROJECT != ''
         uses: getsentry/action-release@v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -123,39 +86,6 @@ jobs:
           release: prepai+${{ github.sha }}
           sourcemaps: ./server/dist
           set_commits: skip
-
-  test-ui:
-    name: UI Unit Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'pnpm'
-
-      - name: Install root dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install UI dependencies
-        working-directory: ui
-        run: pnpm install --frozen-lockfile
-
-      - name: Build UI
-        working-directory: ui
-        run: pnpm build
-
-      - name: Run UI unit tests
-        working-directory: ui
-        run: pnpm test -- --run
 
   # E2E is intentionally NOT in this workflow. The Playwright suite
   # needs the dev servers running AND a Piston container (Podman, not

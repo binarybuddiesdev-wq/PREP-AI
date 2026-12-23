@@ -40,21 +40,13 @@ const ALLOWED_MISSING = [
     /^server\/prisma\/migrations(\/|$)/,
     'no migration history exists yet; db-schema-change explains',
   ],
-  [/^server\/test\/e2e(\/|$)/, 'no server e2e files exist yet; testing explains'],
   [/^server\/dist(\/|$)/, 'build output'],
   [
     /^ui\/pnpm-workspace\.yaml$/,
     'untracked placeholder pnpm may create; ui-verify-implementation explains',
   ],
-  [
-    /^ui\/src\/(components\/(hello|bye)|pages\/dashboard|data|logic|service|core|utils)(\/|$)/,
-    'illustrative or 7-layer target folders that do not exist yet',
-  ],
-  [
-    /^server\/src\/modules\/(coding|<name>)(\/|$)/,
-    'illustrative module name in the api-design examples',
-  ],
-  [/^routes\/coding-api-spec\.md$/, 'illustrative spec name in the api-design examples'],
+  [/^ui\/src\/(components\/(hello|bye)|pages\/dashboard)(\/|$)/, 'illustrative component names'],
+  [/^server\/src\/modules\/<name>(\/|$)/, 'placeholder module name'],
   [/^docs\/adr\/NNNN-/, 'illustrative ADR file name in the architect template instructions'],
 ];
 
@@ -210,6 +202,10 @@ const claudeFiles = [
 const stripFences = (text) => text.replace(/```[\s\S]*?```/g, '');
 const docFiles = [
   ...claudeFiles,
+  // Instruction files read by other assistants rot the same way.
+  ...['GEMINI.md', '.agents/AGENTS.md', 'AGENTS.md']
+    .map((file) => path.join(repoRoot, file))
+    .filter((file) => fs.existsSync(file)),
   ...agents.map((agent) => agent.file),
   ...skills.flatMap((skill) => collectMarkdown(skill.dir)),
 ];

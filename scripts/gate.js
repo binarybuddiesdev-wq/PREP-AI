@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stacksForChanges } from './gate-stacks.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -34,26 +35,25 @@ if (!['server', 'ui', 'all', 'auto'].includes(stackOption) || !['dev', 'full'].i
   process.exit(2);
 }
 
+// A failed git command must stop the gate: an empty answer would read as "nothing changed".
 const git = (...gitArgs) => {
   const result = spawnSync('git', gitArgs, { cwd: repoRoot, encoding: 'utf8' });
-  return result.status === 0 ? result.stdout.split('\n').filter(Boolean) : [];
+  if (result.status !== 0) {
+    console.error(`gate: git ${gitArgs.join(' ')} failed; pass --stack server|ui|all`);
+    console.error(result.stderr);
+    process.exit(2);
+  }
+  return result.stdout.split('\n').filter(Boolean);
 };
 
 const detectStacks = () => {
+  const [branch] = git('rev-parse', '--abbrev-ref', 'HEAD');
   const changed = new Set([
-    ...git('diff', '--name-only', 'main...HEAD'),
+    ...(branch === 'main' ? [] : git('diff', '--name-only', 'main...HEAD')),
     ...git('diff', '--name-only', 'HEAD'),
     ...git('ls-files', '--others', '--exclude-standard'),
   ]);
-  const stacks = new Set();
-  for (const file of changed) {
-    if (file.startsWith('server/')) {
-      stacks.add('server');
-    } else if (file.startsWith('ui/')) {
-      stacks.add('ui');
-    }
-  }
-  return [...stacks];
+  return stacksForChanges([...changed], branch);
 };
 
 const resolveStacks = () => {
@@ -68,6 +68,7 @@ const plan = [
   step('root lint', '.', 'pnpm lint'),
   step('root format check', '.', 'pnpm format:check'),
   step('observability config', '.', 'pnpm test:observability-config'),
+  step('ci config', '.', 'pnpm test:ci-config'),
 ];
 
 if (stacks.includes('server')) {
@@ -120,10 +121,15 @@ plan.forEach((item, index) => {
     logDir,
     `${String(index + 1).padStart(2, '0')}-${item.name.replace(/\W+/g, '-')}.log`
   );
-  fs.writeFileSync(logFile, `${result.stdout ?? ''}\n${result.stderr ?? ''}`);
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+  fs.writeFileSync(logFile, output);
   const passed = result.status === 0;
   if (!passed) {
     failures += 1;
+    // A CI runner discards the log files, so the failure has to be in the job output.
+    if (process.env.CI) {
+      console.info(output);
+    }
   }
   console.info(
     `${passed ? 'PASS' : 'FAIL'}  ${item.name.padEnd(24)} exit=${result.status}  ${seconds}s  log=${path.relative(repoRoot, logFile)}`

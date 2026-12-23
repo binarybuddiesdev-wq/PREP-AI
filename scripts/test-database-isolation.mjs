@@ -115,7 +115,7 @@ try {
 
   run(
     'podman',
-    ['exec', `${projectName}_postgres_1`, 'psql', '-U', 'postgres', '-d', databaseName],
+    ['exec', '-i', `${projectName}_postgres_1`, 'psql', '-U', 'postgres', '-d', databaseName],
     { cwd: rootDirectory, env: process.env, input: 'CREATE EXTENSION IF NOT EXISTS vector;\n' }
   );
 

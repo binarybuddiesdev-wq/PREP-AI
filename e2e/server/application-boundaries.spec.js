@@ -19,6 +19,13 @@ test('all core APIs reject anonymous requests with an authorization error', asyn
   }
 });
 
+test('tech expert rejects anonymous questions', async ({ request }) => {
+  for (const path of ['/api/v1/tech-expert', '/api/v1/tech-expert/stream']) {
+    const response = await request.post(path, { data: { question: 'What is REST?' } });
+    expect(response.status(), path).toBe(401);
+  }
+});
+
 test('health and readiness endpoints report service status', async ({ request }) => {
   const health = await request.get('/health');
   expect(health.status()).toBe(200);

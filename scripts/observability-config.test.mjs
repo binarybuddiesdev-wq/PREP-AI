@@ -122,7 +122,7 @@ test('Grafana dashboard is portable and has panels for the service signals', asy
 
 test('Sentry release upload is optional, main-only, and uses server build maps', async () => {
   const workflow = await readYaml('../.github/workflows/ci.yml');
-  const releaseStep = workflow.jobs['test-server'].steps.find(({ uses }) =>
+  const releaseStep = workflow.jobs.gate.steps.find(({ uses }) =>
     uses?.startsWith('getsentry/action-release@')
   );
 
