@@ -92,8 +92,8 @@ export class WebhookController {
     switch (event.type) {
       case 'user.created': {
         const user = await this.userService.createUser(event.data);
-        this.logger.info({ userId: user.id }, 'User created via webhook');
-        return { received: true, userId: user.id };
+        this.logger.info({ userId: user?.id }, 'User created via webhook');
+        return { received: true, userId: user?.id };
       }
       case 'user.updated': {
         const { data } = event;

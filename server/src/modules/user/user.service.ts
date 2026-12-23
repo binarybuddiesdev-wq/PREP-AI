@@ -52,6 +52,11 @@ export class UserService {
       return existingUser;
     }
 
+    if (await this.wasDeleted(id)) {
+      this.logger.warn({ clerkUserId: id }, 'Ignoring a late creation of a deleted account');
+      return null;
+    }
+
     const user = await this.insertUser({
       clerkUserId: id,
       email,
@@ -217,7 +222,27 @@ export class UserService {
     return updated;
   }
 
+  private async markDeleted(clerkUserId: string) {
+    try {
+      await this.redis.setCacheValue(deletedUserKey(clerkUserId), '1', DELETED_USER_TTL_SECONDS);
+    } catch (error) {
+      this.logger.warn({ err: error }, 'Could not mark the deleted account');
+    }
+  }
+
+  // Fails open: the marker only guards against a late redelivery.
+  private async wasDeleted(clerkUserId: string) {
+    try {
+      return (await this.redis.getCacheValue(deletedUserKey(clerkUserId))) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   async deleteUser(clerkUserId: string, webhookEventId?: string) {
+    // First, so a retry still writes it after the profile has gone.
+    await this.markDeleted(clerkUserId);
+
     const user = await this.prisma.user.findUnique({
       where: { clerkUserId },
     });
@@ -253,13 +278,6 @@ export class UserService {
     await this.prisma.user.delete({
       where: { clerkUserId },
     });
-
-    try {
-      // The deleted account's session token stays valid for a while.
-      await this.redis.setCacheValue(deletedUserKey(clerkUserId), '1', DELETED_USER_TTL_SECONDS);
-    } catch (error) {
-      this.logger.warn({ err: error }, 'Could not mark the deleted account');
-    }
 
     this.logger.info({ userId: user.id }, 'User deleted');
     return user;

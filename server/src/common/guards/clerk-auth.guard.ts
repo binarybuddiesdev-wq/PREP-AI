@@ -18,6 +18,7 @@ import { isLocalTestModeRequested } from '@/common/utils/local-test-mode.js';
 import { parseCommaSeparatedList } from '@/common/utils/comma-separated-list.js';
 
 const USER_LOOKUP_TIMEOUT_MS = 4_000;
+const DELETED_MARKER_TIMEOUT_MS = 500;
 const BEARER_AUTHORIZATION_PATTERN = /^Bearer\s+(\S+)$/i;
 
 type ClerkClient = ReturnType<typeof createClerkClient>;
@@ -117,7 +118,14 @@ export class ClerkAuthGuard implements CanActivate {
   // Fails open: a Redis outage must not sign every new user out.
   private async wasDeleted(clerkUserId: string): Promise<boolean> {
     try {
-      return (await this.redis.getCacheValue(deletedUserKey(clerkUserId))) !== null;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const marker = await Promise.race([
+        this.redis.getCacheValue(deletedUserKey(clerkUserId)),
+        new Promise<null>((resolve) => {
+          timeout = setTimeout(() => resolve(null), DELETED_MARKER_TIMEOUT_MS);
+        }),
+      ]).finally(() => clearTimeout(timeout));
+      return marker !== null;
     } catch {
       return false;
     }

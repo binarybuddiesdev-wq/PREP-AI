@@ -336,6 +336,23 @@ describe('TheoryService', () => {
       expect(jobs.enqueue).not.toHaveBeenCalled();
     });
 
+    it.each(['topic', 'pdf'] as const)(
+      'replays a %s session whose served count shrank after it was created',
+      async (mode) => {
+        const request =
+          mode === 'pdf' ? { ...dto, mode, pdfIds: ['pdf_1'], topicId: undefined } : dto;
+        postgres.client_.theorySession.findFirst.mockResolvedValueOnce({
+          ...matchingSession(request),
+          totalQuestions: 6,
+        });
+
+        await expect(startSession(request, 'user_001', 'retry-session')).resolves.toMatchObject({
+          totalQuestions: 6,
+        });
+        expect(postgres.client_.theorySession.create).not.toHaveBeenCalled();
+      }
+    );
+
     it('rejects a session key reused with a different request fingerprint', async () => {
       postgres.client_.theorySession.findFirst.mockResolvedValueOnce(matchingSession());
 

@@ -132,7 +132,12 @@ export class TheoryService {
     const replayExistingSession = (existing: TheorySession) => {
       assertSameIdempotentRequest(
         'theory-session',
-        this.toSessionFingerprintFields(existing),
+        this.toSessionFingerprintFields({
+          ...existing,
+          // A short bank or model lowers the stored count after the request was accepted.
+          totalQuestions:
+            existing.totalQuestions < totalQuestions ? totalQuestions : existing.totalQuestions,
+        }),
         requestedFingerprintFields
       );
       return toPublicSession(existing);

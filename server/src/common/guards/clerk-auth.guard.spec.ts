@@ -84,6 +84,18 @@ describe('ClerkAuthGuard', () => {
     await expect(guard.canActivate(createContext())).resolves.toBe(true);
   });
 
+  it('does not hang on a Redis that never answers', async () => {
+    vi.useFakeTimers();
+    findUnique.mockResolvedValue(null);
+    redis.getCacheValue.mockReturnValue(new Promise(() => undefined));
+
+    const admitted = guard.canActivate(createContext());
+    await vi.advanceTimersByTimeAsync(500);
+
+    await expect(admitted).resolves.toBe(true);
+    vi.useRealTimers();
+  });
+
   it('propagates a database error instead of reporting an invalid token', async () => {
     const databaseError = new Error('MongoDB unavailable');
     findUnique.mockRejectedValue(databaseError);

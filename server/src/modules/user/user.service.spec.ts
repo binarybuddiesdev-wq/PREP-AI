@@ -37,7 +37,7 @@ describe('UserService', () => {
     studyChatOperation: { deleteMany: ReturnType<typeof vi.fn> };
   };
   const countSubscriptions = vi.fn();
-  const redis = { setCacheValue: vi.fn() };
+  const redis = { setCacheValue: vi.fn(), getCacheValue: vi.fn() };
   let mockPinoLogger: {
     info: ReturnType<typeof vi.fn>;
     warn: ReturnType<typeof vi.fn>;
@@ -66,6 +66,8 @@ describe('UserService', () => {
 
   beforeEach(async () => {
     mockGetClerkUser.mockReset();
+    redis.setCacheValue.mockReset();
+    redis.getCacheValue.mockReset().mockResolvedValue(null);
     countSubscriptions.mockReset().mockResolvedValue(0);
     prisma = {
       user: {
@@ -336,7 +338,7 @@ describe('UserService', () => {
         service.findOrCreateUser('clerk_123'),
       ]);
 
-      expect(fromWebhook.clerkUserId).toBe('clerk_123');
+      expect(fromWebhook?.clerkUserId).toBe('clerk_123');
       expect(fromRequest.clerkUserId).toBe('clerk_123');
       expect(rows.map((row) => row.clerkUserId)).toEqual(['clerk_123']);
     });
@@ -789,5 +791,21 @@ describe('UserService', () => {
     mockGetClerkUser.mockRejectedValue(Object.assign(new Error('clerk'), { status }));
 
     await expect(service.findOrCreateUser('clerk_123')).rejects.toThrow(expected);
+  });
+
+  it('should mark an account deleted even when its profile is already gone', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await service.deleteUser('clerk_123');
+
+    expect(redis.setCacheValue).toHaveBeenCalledWith('deleted-user:clerk_123', '1', 604_800);
+  });
+
+  it('should not recreate a deleted account from a late webhook', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    redis.getCacheValue.mockResolvedValue('1');
+
+    await expect(service.createUser(mockClerkDto)).resolves.toBeNull();
+    expect(prisma.user.create).not.toHaveBeenCalled();
   });
 });
