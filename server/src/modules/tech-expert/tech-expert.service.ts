@@ -135,6 +135,7 @@ export class TechExpertService {
     let answerBytes = 0;
     let streamUsage: unknown;
     let attempts = 0;
+    let isComplete = false;
 
     try {
       const chunks = streamWithFailover(
@@ -171,17 +172,7 @@ export class TechExpertService {
         answerBytes += Buffer.byteLength(chunk, 'utf8');
         yield chunk;
       }
-      const reportedTokens = await readTotalTokens(streamUsage);
-      // Bytes overstate tokens, so the estimate is capped at what was reserved.
-      const usedTokens =
-        reportedTokens === undefined
-          ? budget.inputTokens + Math.min(answerBytes, MAX_OUTPUT_TOKENS)
-          : reportedTokens + budget.guardTokens;
-      const failedAttempts = Math.max(0, attempts - 1);
-      await this.settleBudget(
-        budget.reservation,
-        usedTokens + failedAttempts * (budget.inputTokens + MAX_OUTPUT_TOKENS)
-      );
+      isComplete = true;
     } catch (error: unknown) {
       if (injectionDetected || error instanceof PromptInjectionBlockedError) {
         this.logger.warn('Tech Expert streaming request blocked by the prompt-injection guard');
@@ -196,6 +187,18 @@ export class TechExpertService {
         error instanceof Error ? error.stack : undefined
       );
       throw error;
+    } finally {
+      // Also reached when the reader leaves early, so the rest of the reservation is returned.
+      if (attempts > 0) {
+        const reportedTokens = isComplete ? await readTotalTokens(streamUsage) : undefined;
+        // Bytes overstate tokens, so the estimate is capped at one attempt's output.
+        const lastAttempt =
+          reportedTokens === undefined
+            ? budget.inputTokens + Math.min(answerBytes, MAX_OUTPUT_TOKENS)
+            : reportedTokens + budget.guardTokens;
+        const earlierAttempts = (attempts - 1) * (budget.inputTokens + MAX_OUTPUT_TOKENS);
+        await this.settleBudget(budget.reservation, lastAttempt + earlierAttempts);
+      }
     }
   }
 

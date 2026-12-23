@@ -366,4 +366,17 @@ describe('TechExpertService', () => {
     client.abort();
     expect(options.abortSignal.aborted).toBe(true);
   });
+
+  it('should settle what was used when the reader leaves a stream early', async () => {
+    mockStream.mockResolvedValue({ textStream: streamChunks('one', 'two') });
+
+    for await (const chunk of service.streamQuestion('user_1', { question: 'Explain REST' })) {
+      expect(chunk).toBe('one');
+      break;
+    }
+
+    const reserved = budget.reserve.mock.calls[0]?.[2] as number;
+    expect(budget.settle).toHaveBeenCalledOnce();
+    expect(budget.settle.mock.calls[0]?.[1]).toBeLessThan(reserved / 2);
+  });
 });

@@ -4,6 +4,7 @@ import {
   defaultModel,
   getModel,
   pickProvider,
+  PROVIDER_IDLE_TIMEOUT_MS,
   PROVIDER_TIMEOUT_MS,
   streamWithFailover,
 } from './providers.js';
@@ -345,5 +346,52 @@ describe('provider time limits', () => {
     await read;
 
     expect(chunks).toEqual(['answered']);
+  });
+
+  it('should end a stream that stalls after its first chunk and release it', async () => {
+    let signal: AbortSignal | undefined;
+    async function* stallsMidway() {
+      yield 'partial';
+      await stalled();
+    }
+    const chunks: string[] = [];
+    const read = expect(
+      (async () => {
+        for await (const chunk of streamWithFailover(async (_provider, attemptSignal) => {
+          signal = attemptSignal;
+          return stallsMidway();
+        })) {
+          chunks.push(chunk);
+        }
+      })()
+    ).rejects.toThrow('stream failed after output');
+
+    await vi.advanceTimersByTimeAsync(PROVIDER_IDLE_TIMEOUT_MS);
+    await read;
+
+    expect(chunks).toEqual(['partial']);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('should close the provider stream when the consumer stops early', async () => {
+    const closed = vi.fn();
+    let signal: AbortSignal | undefined;
+    async function* endless() {
+      try {
+        for (;;) yield 'more';
+      } finally {
+        closed();
+      }
+    }
+
+    for await (const _chunk of streamWithFailover(async (_provider, attemptSignal) => {
+      signal = attemptSignal;
+      return endless();
+    })) {
+      break;
+    }
+
+    expect(closed).toHaveBeenCalled();
+    expect(signal?.aborted).toBe(true);
   });
 });

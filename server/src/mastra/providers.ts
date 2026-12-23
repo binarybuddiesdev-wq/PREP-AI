@@ -93,6 +93,8 @@ export function getModel(
 
 // A provider that accepts the request and then stalls raises no error, so failover needs a limit.
 export const PROVIDER_TIMEOUT_MS = 45_000;
+// A streamed answer may run long, but not fall silent this long between two chunks.
+export const PROVIDER_IDLE_TIMEOUT_MS = 30_000;
 
 async function withinTimeLimit<T>(
   work: Promise<T>,
@@ -226,17 +228,24 @@ export async function* streamWithFailover<T>(
     let emitted = false;
     let failoverRecorded = false;
 
+    const controller = new AbortController();
+    let iterator: AsyncIterator<T> | undefined;
+    let finished = false;
+
     try {
-      // Only the wait for the first chunk is limited: a long answer may keep streaming.
-      const controller = new AbortController();
+      // The whole answer is not limited, only the wait for each chunk.
       const stream = await withinTimeLimit(
         fn(name, controller.signal),
         controller,
         PROVIDER_TIMEOUT_MS
       );
-      const iterator = stream[Symbol.asyncIterator]();
+      iterator = stream[Symbol.asyncIterator]();
       let next = await withinTimeLimit(iterator.next(), controller, PROVIDER_TIMEOUT_MS);
-      for (; !next.done; next = await iterator.next()) {
+      for (
+        ;
+        !next.done;
+        next = await withinTimeLimit(iterator.next(), controller, PROVIDER_IDLE_TIMEOUT_MS)
+      ) {
         const chunk = next.value;
         emitted = true;
         if (previousProvider && onFailover && !failoverRecorded) {
@@ -249,6 +258,7 @@ export async function* streamWithFailover<T>(
         }
         yield chunk;
       }
+      finished = true;
 
       if (previousProvider && onFailover && !failoverRecorded) {
         try {
@@ -266,6 +276,12 @@ export async function* streamWithFailover<T>(
       errors.push({ provider: name, error });
       previousProvider = name;
     } finally {
+      // Stopped early, by the reader or a failure: release the provider connection.
+      if (!finished) {
+        controller.abort();
+        // Not awaited: a stalled stream may never return.
+        void iterator?.return?.().catch(() => undefined);
+      }
       if (onAttempt) {
         try {
           void Promise.resolve(
