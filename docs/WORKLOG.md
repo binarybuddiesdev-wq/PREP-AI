@@ -1651,3 +1651,38 @@ session`, then passed after the label correction. TheoryFeedback passes
   `prisma/audit/001` on existing databases. Known limit: several worker replicas
   may list the same expired subscription; syncs are serialised, so the cost is
   duplicate provider reads.
+
+## 2026-12-23 - Review hardening paused; how to pick it up
+
+Branch `fix/review-hardening` (from `5f6f875`), committed, not pushed or merged.
+Last full gate and database isolation run (56/56) passed on `8fac2b7`; only this
+entry came after. Project put on hold.
+
+Done: review findings on CI, Clerk sync and accounts, sign-in by default, error
+codes, payments (checkout recovery, cancel, refunds, renewal grace), coding and
+theory correctness, model-call time limits and budget charging, browser
+timeouts, polling, crash screen, code drafts, lost submissions, and skills
+S1 to S9.
+
+Open:
+
+- M10: PDF questions, code review and theory grading still settle or reserve
+  token estimates rather than real usage.
+- M23: a practice session in progress is lost on refresh.
+- Account erasure (H2), with its ADR. Also clear the
+  `prepai:code-draft:<userId>:` browser keys on deletion, and decide what
+  happens to them on sign-out from a shared computer.
+- Production configuration and monitoring (H12, M14, M15, M19, M20, M25, R12,
+  R15, R16), dependencies and test tooling (H14, P1, P5, R39 to R50),
+  performance and content (H11, M1, M4, M16 to M18, M21, M24, R10, R20, R22),
+  product wording and low items (R23 to R35, R51, R52).
+- Guidance: skills review items S10 to S41, and the document findings D1 to D20.
+- No circuit breaker for model providers; several worker replicas can list the
+  same expired subscription.
+
+Before launch: run the payment flows against a real Razorpay test account; rerun
+`server/prisma/rls/*.sql` and `server/prisma/audit/001-audit-log-controls.sql`
+on existing databases; run `pnpm prisma:notifications:backfill-owners` once in
+`server/`; get the Privacy and Terms drafts approved; update the required status
+checks named above. Nothing has run on GitHub Actions or against live
+providers, and the browser changes were not tried in a real browser.
