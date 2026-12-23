@@ -2,11 +2,10 @@ import {
   IsString,
   IsNotEmpty,
   IsIn,
-  IsNumber,
+  IsInt,
   Min,
   Max,
   ValidateIf,
-  MaxLength,
   IsArray,
   ArrayNotEmpty,
   ArrayMaxSize,
@@ -15,17 +14,13 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-const MAX_TOPIC_ID_LENGTH = 64;
-
 export class StartSessionDto {
   @ApiPropertyOptional({
     example: '507f1f77bcf86cd799439011',
     description: 'MongoDB Topic ID. Required for topic mode.',
   })
   @ValidateIf((dto: StartSessionDto) => dto.mode === 'topic')
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(MAX_TOPIC_ID_LENGTH)
+  @IsMongoId()
   topicId?: string;
 
   @ApiPropertyOptional({
@@ -54,7 +49,7 @@ export class StartSessionDto {
 
   @ApiProperty({ example: 10, description: 'Number of questions. Max: 10 (free), 30 (premium).' })
   @IsNotEmpty()
-  @IsNumber()
+  @IsInt()
   @Min(1)
   @Max(30)
   totalQuestions!: number;

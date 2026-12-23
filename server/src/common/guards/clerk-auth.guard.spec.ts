@@ -13,6 +13,8 @@ vi.mock('@clerk/clerk-sdk-node', () => ({ createClerkClient: createClerkClientMo
 
 import { ClerkAuthGuard } from './clerk-auth.guard.js';
 
+const redis = { getCacheValue: vi.fn() };
+
 describe('ClerkAuthGuard', () => {
   let guard: ClerkAuthGuard;
   let findUnique: ReturnType<typeof vi.fn>;
@@ -48,12 +50,14 @@ describe('ClerkAuthGuard', () => {
     metrics.recordClerkAuthFailure.mockReset();
     config.get.mockImplementation(developmentConfig);
     verifyTokenMock.mockResolvedValue({ sub: 'user_123' });
+    redis.getCacheValue.mockReset().mockResolvedValue(null);
     findUnique = vi.fn().mockResolvedValue({ email: 'user@example.com', role: 'USER' });
     guard = new ClerkAuthGuard(
       { getAllAndOverride: () => false } as unknown as Reflector,
       { user: { findUnique } } as never,
       config as never,
-      metrics as never
+      metrics as never,
+      redis as never
     );
   });
 
@@ -64,6 +68,20 @@ describe('ClerkAuthGuard', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
 
     expect(verifyTokenMock).toHaveBeenCalledOnce();
+  });
+
+  it('refuses the token of an account that was just deleted', async () => {
+    findUnique.mockResolvedValue(null);
+    redis.getCacheValue.mockResolvedValue('1');
+
+    await expect(guard.canActivate(createContext())).rejects.toThrow('no longer exists');
+  });
+
+  it('still admits a new user when Redis cannot be read', async () => {
+    findUnique.mockResolvedValue(null);
+    redis.getCacheValue.mockRejectedValue(new Error('redis down'));
+
+    await expect(guard.canActivate(createContext())).resolves.toBe(true);
   });
 
   it('propagates a database error instead of reporting an invalid token', async () => {

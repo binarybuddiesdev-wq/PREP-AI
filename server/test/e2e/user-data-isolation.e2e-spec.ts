@@ -36,7 +36,8 @@ describe('MongoDB user data isolation', () => {
       {} as never,
       logger as never,
       new AuditLogService(database.postgresProvider, logger as never),
-      database.postgresProvider
+      database.postgresProvider,
+      { setCacheValue: vi.fn() } as never
     );
     notifications = new NotificationsService(
       database.mongo,

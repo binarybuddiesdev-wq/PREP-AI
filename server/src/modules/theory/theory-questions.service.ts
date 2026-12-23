@@ -104,6 +104,7 @@ export class TheoryQuestionsService {
       candidates.map(({ id }) => id),
       limit
     );
+    await this.recordServedCount(session, userId, limit, assignedIds.length);
     await this.requestTopicQuestionRefill(session);
     return this.loadQuestionsInAssignedOrder(assignedIds);
   }
@@ -124,7 +125,25 @@ export class TheoryQuestionsService {
       candidates.map(({ id }) => id),
       limit
     );
+    await this.recordServedCount(session, userId, limit, assignedIds.length);
     return this.loadQuestionsInAssignedOrder(assignedIds);
+  }
+
+  // A bank smaller than the request must not leave the session looking unfinished.
+  private async recordServedCount(
+    session: TheorySession,
+    userId: string,
+    limit: number,
+    served: number
+  ) {
+    const isWholeSession = limit >= session.totalQuestions;
+    if (!isWholeSession || served === 0 || served >= session.totalQuestions) return;
+    await this.postgres.withTenantContext(userId, (transaction) =>
+      transaction.theorySession.updateMany({
+        where: { id: session.id, userId, questionsAnswered: { lte: served } },
+        data: { totalQuestions: served },
+      })
+    );
   }
 
   private assignQuestionIds(

@@ -1,8 +1,14 @@
+import { RedisService } from '@/common/redis/redis.service.js';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service.js';
 import { PrismaPostgresqlService, PrismaService } from '@/prisma/prisma.service.js';
 import { ConfigService } from '@nestjs/config';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { AuditLogService } from '@/modules/audit/audit-log.service.js';
@@ -31,6 +37,7 @@ describe('UserService', () => {
     studyChatOperation: { deleteMany: ReturnType<typeof vi.fn> };
   };
   const countSubscriptions = vi.fn();
+  const redis = { setCacheValue: vi.fn() };
   let mockPinoLogger: {
     info: ReturnType<typeof vi.fn>;
     warn: ReturnType<typeof vi.fn>;
@@ -87,6 +94,7 @@ describe('UserService', () => {
       providers: [
         UserService,
         { provide: PrismaService, useValue: prisma },
+        { provide: RedisService, useValue: redis },
         {
           provide: PrismaPostgresqlService,
           useValue: {
@@ -771,5 +779,15 @@ describe('UserService', () => {
         update: {},
       });
     });
+  });
+
+  it.each([
+    [404, UnauthorizedException],
+    [500, ServiceUnavailableException],
+  ])('should turn a Clerk %i into a typed error', async (status, expected) => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    mockGetClerkUser.mockRejectedValue(Object.assign(new Error('clerk'), { status }));
+
+    await expect(service.findOrCreateUser('clerk_123')).rejects.toThrow(expected);
   });
 });

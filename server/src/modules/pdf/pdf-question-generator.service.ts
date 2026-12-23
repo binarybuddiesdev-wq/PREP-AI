@@ -149,9 +149,11 @@ ${JSON.stringify(references)}
     }
 
     const output = generatedQuestionsSchema.safeParse(response.object);
-    if (!output.success || output.data.questions.length !== input.totalQuestions) {
+    // Models rarely count exactly: extras are dropped, and at least half is worth practising.
+    const minimum = Math.ceil(input.totalQuestions / 2);
+    if (!output.success || output.data.questions.length < minimum) {
       throw new Error('Question generator returned an invalid response');
     }
-    return output.data;
+    return { ...output.data, questions: output.data.questions.slice(0, input.totalQuestions) };
   }
 }

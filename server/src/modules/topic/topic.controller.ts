@@ -1,3 +1,4 @@
+import { ParseObjectIdPipe } from '@/common/pipes/parse-object-id.pipe.js';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
@@ -86,7 +87,7 @@ export class TopicController {
   @ApiOperation({ summary: ApiOperationEnum.TOPIC_UPDATE })
   @ApiParam({ name: 'id', description: 'Topic ID' })
   @ApiResponse(UpdateTopicResponse)
-  async updateTopic(@Param('id') id: string, @Body() dto: UpdateTopicDto) {
+  async updateTopic(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: UpdateTopicDto) {
     const data = await this.topicService.updateTopic(id, dto);
     return { message: UPDATE_TOPIC_SUCCESS, data };
   }
@@ -97,7 +98,7 @@ export class TopicController {
   @ApiOperation({ summary: ApiOperationEnum.TOPIC_DELETE })
   @ApiParam({ name: 'id', description: 'Topic ID' })
   @ApiResponse(DeleteTopicResponse)
-  async deleteTopic(@Param('id') id: string) {
+  async deleteTopic(@Param('id', ParseObjectIdPipe) id: string) {
     await this.topicService.deleteTopic(id);
     return { message: DELETE_TOPIC_SUCCESS };
   }

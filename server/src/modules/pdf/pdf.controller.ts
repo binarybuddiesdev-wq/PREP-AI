@@ -1,3 +1,4 @@
+import { ParseObjectIdPipe } from '@/common/pipes/parse-object-id.pipe.js';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
@@ -74,7 +75,7 @@ export class PdfController {
   @Get(':pdfId')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get the status of an owned PDF source' })
-  async get(@Param('pdfId') pdfId: string, @CurrentUser('id') userId: string) {
+  async get(@Param('pdfId', ParseObjectIdPipe) pdfId: string, @CurrentUser('id') userId: string) {
     return { message: 'PDF source fetched', data: await this.pdfs.get(pdfId, userId) };
   }
 
@@ -87,7 +88,7 @@ export class PdfController {
     content: { 'application/pdf': {} },
   })
   async content(
-    @Param('pdfId') pdfId: string,
+    @Param('pdfId', ParseObjectIdPipe) pdfId: string,
     @CurrentUser('id') userId: string,
     @Res() reply: FastifyReply
   ) {
@@ -106,7 +107,7 @@ export class PdfController {
   @ApiOperation({ summary: 'Rebuild the searchable index for an owned PDF' })
   @ApiResponse({ status: HttpStatus.ACCEPTED, description: 'PDF reindex accepted' })
   async reindex(
-    @Param('pdfId') pdfId: string,
+    @Param('pdfId', ParseObjectIdPipe) pdfId: string,
     @CurrentUser('id') userId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined
   ) {
@@ -119,7 +120,10 @@ export class PdfController {
   @Delete(':pdfId')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Revoke a PDF from retrieval and queue deletion' })
-  async delete(@Param('pdfId') pdfId: string, @CurrentUser('id') userId: string) {
+  async delete(
+    @Param('pdfId', ParseObjectIdPipe) pdfId: string,
+    @CurrentUser('id') userId: string
+  ) {
     return { message: 'PDF deletion queued', data: await this.pdfs.delete(pdfId, userId) };
   }
 }

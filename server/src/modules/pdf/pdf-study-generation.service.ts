@@ -126,6 +126,7 @@ export class PdfStudyGenerationService {
       pdfGenerationStatus: 'ready',
       pdfGenerationError: null,
       pdfQuestions: questions as Prisma.InputJsonValue,
+      totalQuestions: questions.length,
     });
   }
 

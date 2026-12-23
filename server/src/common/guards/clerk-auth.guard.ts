@@ -9,7 +9,9 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { createClerkClient } from '@clerk/clerk-sdk-node';
 import { IS_PUBLIC_KEY } from '@/common/decorators/public.decorator.js';
-import { USER_DATABASE_UNAVAILABLE } from '@/common/constants/api.constants.js';
+import { ACCOUNT_DELETED, USER_DATABASE_UNAVAILABLE } from '@/common/constants/api.constants.js';
+import { RedisService } from '@/common/redis/redis.service.js';
+import { deletedUserKey } from '@/common/utils/deleted-user.js';
 import { PrismaService } from '@/prisma/prisma.service.js';
 import { MetricsService } from '@/modules/metrics/metrics.service.js';
 import { isLocalTestModeRequested } from '@/common/utils/local-test-mode.js';
@@ -28,7 +30,8 @@ export class ClerkAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
-    private readonly metrics: MetricsService
+    private readonly metrics: MetricsService,
+    private readonly redis: RedisService
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -97,6 +100,11 @@ export class ClerkAuthGuard implements CanActivate {
         if (lookupTimeout) clearTimeout(lookupTimeout);
       });
 
+    // Only someone without a profile can be a deleted account.
+    if (!user && (await this.wasDeleted(clerkUserId))) {
+      throw new UnauthorizedException(ACCOUNT_DELETED);
+    }
+
     request.user = {
       id: clerkUserId,
       email: user?.email ?? readTokenEmail(payload),
@@ -104,6 +112,15 @@ export class ClerkAuthGuard implements CanActivate {
       localTestMode: isLocalTestModeRequested(this.config, request.headers['x-prepai-test-mode']),
     };
     return true;
+  }
+
+  // Fails open: a Redis outage must not sign every new user out.
+  private async wasDeleted(clerkUserId: string): Promise<boolean> {
+    try {
+      return (await this.redis.getCacheValue(deletedUserKey(clerkUserId))) !== null;
+    } catch {
+      return false;
+    }
   }
 
   private getClerkClient(): ClerkClient {

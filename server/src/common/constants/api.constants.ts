@@ -140,6 +140,9 @@ export const ACCOUNT_EMAIL_IN_USE = 'An account with this email address already 
 export const TECH_EXPERT_UNAVAILABLE = 'The tech expert is unavailable. Please try again.';
 export const TECH_EXPERT_RATE_LIMITED = 'Too many questions, please slow down';
 export const AI_TOKEN_BUDGET_REACHED = 'Daily AI token budget reached';
+export const INVALID_ID = 'Invalid id';
+export const ACCOUNT_DELETED = 'This account no longer exists';
+export const USER_SYNC_UNAVAILABLE = 'Your account could not be loaded. Please try again.';
 export const GET_USER_SUCCESS = 'User fetched successfully';
 export const USER_DATABASE_UNAVAILABLE =
   'The API cannot reach the user database. Check the database connection and try again.';

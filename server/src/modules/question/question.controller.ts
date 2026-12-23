@@ -1,3 +1,4 @@
+import { ParseObjectIdPipe } from '@/common/pipes/parse-object-id.pipe.js';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ApiIdempotencyKey } from '@/common/decorators/api-idempotency-key.decorator.js';
 import {
@@ -75,7 +76,10 @@ export class QuestionController {
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_GET_BY_ID })
   @ApiParam({ name: 'id', description: 'Question ID' })
   @ApiResponse(GetQuestionByIdResponse)
-  async getQuestionById(@Param('id') id: string, @CurrentUser('role') role: string) {
+  async getQuestionById(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @CurrentUser('role') role: string
+  ) {
     const data = await this.questionService.getQuestionById(id, role === 'ADMIN');
     return { message: GET_QUESTION_SUCCESS, data };
   }
@@ -86,7 +90,7 @@ export class QuestionController {
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_UPDATE })
   @ApiParam({ name: 'id', description: 'Question ID' })
   @ApiResponse(UpdateQuestionResponse)
-  async updateQuestion(@Param('id') id: string, @Body() dto: UpdateQuestionDto) {
+  async updateQuestion(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: UpdateQuestionDto) {
     const data = await this.questionService.updateQuestion(id, dto);
     return { message: UPDATE_QUESTION_SUCCESS, data };
   }
@@ -97,7 +101,7 @@ export class QuestionController {
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_DELETE })
   @ApiParam({ name: 'id', description: 'Question ID' })
   @ApiResponse(DeleteQuestionResponse)
-  async deleteQuestion(@Param('id') id: string) {
+  async deleteQuestion(@Param('id', ParseObjectIdPipe) id: string) {
     await this.questionService.deleteQuestion(id);
     return { message: DELETE_QUESTION_SUCCESS };
   }

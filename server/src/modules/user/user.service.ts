@@ -8,12 +8,19 @@ import {
   ConflictException,
   Injectable,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { createClerkClient } from '@clerk/clerk-sdk-node';
 
 import { primaryEmailOf, type ClerkUserData } from './dto/index.js';
 import { AuditLogService } from '@/modules/audit/audit-log.service.js';
-import { ACCOUNT_EMAIL_IN_USE } from '@/common/constants/api.constants.js';
+import {
+  ACCOUNT_DELETED,
+  ACCOUNT_EMAIL_IN_USE,
+  USER_SYNC_UNAVAILABLE,
+} from '@/common/constants/api.constants.js';
+import { RedisService } from '@/common/redis/redis.service.js';
+import { DELETED_USER_TTL_SECONDS, deletedUserKey } from '@/common/utils/deleted-user.js';
 
 const MAX_CREATE_ATTEMPTS = 3;
 
@@ -24,7 +31,8 @@ export class UserService {
     private readonly config: ConfigService,
     @InjectPinoLogger(UserService.name) private readonly logger: PinoLogger,
     private readonly auditLog: AuditLogService,
-    private readonly postgres: PrismaPostgresqlService
+    private readonly postgres: PrismaPostgresqlService,
+    private readonly redis: RedisService
   ) {}
 
   async createUser(dto: ClerkUserData) {
@@ -157,7 +165,12 @@ export class UserService {
       );
     }
     const client = createClerkClient({ secretKey });
-    const clerkUser = await client.users.getUser(clerkUserId);
+    const clerkUser = await client.users.getUser(clerkUserId).catch((error: unknown) => {
+      if ((error as { status?: number }).status === 404) {
+        throw new UnauthorizedException(ACCOUNT_DELETED);
+      }
+      throw new ServiceUnavailableException(USER_SYNC_UNAVAILABLE, { cause: error });
+    });
 
     const primaryEmail =
       clerkUser.emailAddresses?.find((e) => e.id === clerkUser.primaryEmailAddressId)
@@ -240,6 +253,13 @@ export class UserService {
     await this.prisma.user.delete({
       where: { clerkUserId },
     });
+
+    try {
+      // The deleted account's session token stays valid for a while.
+      await this.redis.setCacheValue(deletedUserKey(clerkUserId), '1', DELETED_USER_TTL_SECONDS);
+    } catch (error) {
+      this.logger.warn({ err: error }, 'Could not mark the deleted account');
+    }
 
     this.logger.info({ userId: user.id }, 'User deleted');
     return user;
