@@ -3,6 +3,25 @@ import { ExceptionFilter, Catch, HttpException, HttpStatus, Logger } from '@nest
 import type { ArgumentsHost } from '@nestjs/common';
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 
+// Only Fastify's own codes: third-party SDK errors also carry a statusCode that is not ours.
+const isFastifyClientError = (exception: unknown): exception is Error & { statusCode: number } => {
+  if (!(exception instanceof Error)) return false;
+  const { code, statusCode } = exception as Error & { code?: unknown; statusCode?: unknown };
+  return (
+    typeof code === 'string' &&
+    code.startsWith('FST_') &&
+    typeof statusCode === 'number' &&
+    statusCode >= 400 &&
+    statusCode < 500
+  );
+};
+
+const extractCode = (exceptionResponse: unknown): string | undefined => {
+  if (typeof exceptionResponse !== 'object' || exceptionResponse === null) return undefined;
+  const { code } = exceptionResponse as { code?: unknown };
+  return typeof code === 'string' ? code : undefined;
+};
+
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
@@ -15,6 +34,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
+    let code: string | undefined;
 
     if (
       typeof exception === 'object' &&
@@ -28,6 +48,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
       message = this.extractMessage(exception, exceptionResponse);
+      code = extractCode(exceptionResponse);
+    } else if (isFastifyClientError(exception)) {
+      status = exception.statusCode;
+      message = exception.message;
     }
 
     if (status >= 500) {
@@ -48,6 +72,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       success: false,
       message,
       statusCode: status,
+      ...(code ? { code } : {}),
       path: request.url,
       timestamp: new Date().toISOString(),
     });

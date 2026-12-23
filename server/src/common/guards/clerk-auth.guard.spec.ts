@@ -57,6 +57,15 @@ describe('ClerkAuthGuard', () => {
     );
   });
 
+  it('does not verify the token again after the global guard already did', async () => {
+    const context = createContext();
+
+    await guard.canActivate(context);
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+
+    expect(verifyTokenMock).toHaveBeenCalledOnce();
+  });
+
   it('propagates a database error instead of reporting an invalid token', async () => {
     const databaseError = new Error('MongoDB unavailable');
     findUnique.mockRejectedValue(databaseError);

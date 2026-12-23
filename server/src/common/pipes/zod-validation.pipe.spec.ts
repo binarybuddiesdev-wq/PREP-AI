@@ -10,6 +10,10 @@ describe('ZodValidationPipe', () => {
     expect(pipe.transform({ name: ' Ada ' })).toEqual({ name: 'Ada' });
   });
 
+  it('names the failing field in the message the client receives', () => {
+    expect(() => pipe.transform({ name: 1 })).toThrow(/^name: /);
+  });
+
   it('throws a BadRequestException with formatted validation errors', () => {
     expect(() => pipe.transform({ name: 1 })).toThrow(BadRequestException);
   });

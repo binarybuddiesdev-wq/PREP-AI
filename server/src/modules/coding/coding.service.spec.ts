@@ -1024,7 +1024,7 @@ describe('coding services', () => {
       redis.reserveUniqueQuota.mockResolvedValueOnce({ status: 'limit', count: 5 });
       await expect(
         executions.submitSolution(sessionId, userId, dto, 'request_001')
-      ).rejects.toBeInstanceOf(ConflictException);
+      ).rejects.toMatchObject({ status: 429, response: { code: 'DAILY_SOLVE_LIMIT' } });
       expect(jobs.enqueue).not.toHaveBeenCalled();
       expect(pg().codingAnswer.create).not.toHaveBeenCalled();
     });

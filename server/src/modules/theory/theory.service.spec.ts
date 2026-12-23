@@ -11,7 +11,6 @@ import { createIdempotencyOperationId } from '@/common/idempotency/index.js';
 import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
-  ForbiddenException,
   NotFoundException,
   ConflictException,
   ServiceUnavailableException,
@@ -478,7 +477,10 @@ describe('TheoryService', () => {
       redis.reserveQuota.mockResolvedValue({ allowed: false, count: 3 });
       prisma.topic.findUnique.mockResolvedValue(mockTopic);
 
-      await expect(startSession(dto, 'user_001')).rejects.toThrow(ForbiddenException);
+      await expect(startSession(dto, 'user_001')).rejects.toMatchObject({
+        status: 429,
+        response: { code: 'DAILY_SESSION_LIMIT' },
+      });
       expect(postgres.client_.theorySession.create).not.toHaveBeenCalled();
     });
 

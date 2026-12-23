@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import Fastify from 'fastify';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
@@ -81,5 +82,24 @@ describe('registerFastifyPlugins', () => {
         origin: ['https://app.example.test', 'https://admin.example.test'],
       })
     );
+  });
+});
+
+describe('health probes and the rate limit', () => {
+  it('should keep answering probes after an address has used up its limit', async () => {
+    const server = Fastify();
+    await registerFastifyPlugins(server as unknown as NestFastifyApplication, undefined as never);
+    for (const url of ['/healthz', '/api/v1/topics']) {
+      server.get(url, async () => 'ok');
+    }
+
+    const call = (url: string) => server.inject({ method: 'GET', url });
+    for (let count = 0; count < 150; count += 1) await call('/api/v1/topics');
+
+    expect((await call('/api/v1/topics')).statusCode).toBe(429);
+    for (let count = 0; count < 150; count += 1) await call('/healthz');
+    expect((await call('/healthz?probe=1')).statusCode).toBe(200);
+
+    await server.close();
   });
 });

@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Redis } from 'ioredis';
@@ -147,8 +147,10 @@ export interface IRedisMemoryStats {
   maxMemoryBytes: number;
 }
 
+const CONNECT_TIMEOUT_MS = 3_000;
+
 @Injectable()
-export class RedisService implements OnModuleDestroy {
+export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly client: Redis;
   private isUnavailable = false;
 
@@ -165,6 +167,27 @@ export class RedisService implements OnModuleDestroy {
     });
     this.client.on('ready', this.handleReady);
     this.client.on('error', this.handleError);
+  }
+
+  // Offline commands are rejected, so connect before the first request arrives. A Redis
+  // outage does not block startup: ioredis keeps retrying and quotas fail closed until then.
+  async onModuleInit(): Promise<void> {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        this.client.connect(),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error('Redis connection timed out')),
+            CONNECT_TIMEOUT_MS
+          );
+        }),
+      ]);
+    } catch (error: unknown) {
+      this.logger.warn({ err: error }, 'Starting without a Redis connection');
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   async reserveQuota(key: string, limit: number, ttlSeconds: number): Promise<IQuotaReservation> {

@@ -53,7 +53,8 @@ describe('TraceInterceptor', () => {
   it('marks handler errors without recording exception messages', async () => {
     const executionContext = createExecutionContext(
       { method: 'POST', routeOptions: { url: '/api/v1/topics' }, headers: {}, url: '/raw' },
-      { statusCode: 500 }
+      // What Fastify reports before the exception filter has run.
+      { statusCode: 200 }
     );
     const handler: CallHandler = {
       handle: () => throwError(() => new Error('private error text')),

@@ -6,6 +6,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
 import { GetSessionQuestionsDto } from './dto/index.js';
@@ -66,7 +67,10 @@ export class TheoryQuestionsService {
 
   private loadPdfQuestions(session: TheorySession, limit: number): unknown[] {
     if (session.pdfGenerationStatus === 'queued' || session.pdfGenerationStatus === 'running') {
-      throw new ConflictException('PDF study questions are still being generated');
+      throw new ConflictException({
+        message: 'PDF study questions are still being generated',
+        code: ERROR_CODES.PDF_QUESTIONS_PENDING,
+      });
     }
     if (session.pdfGenerationStatus === 'failed') {
       throw new ServiceUnavailableException(this.describePdfGenerationFailure(session));

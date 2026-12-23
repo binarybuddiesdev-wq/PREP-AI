@@ -35,6 +35,34 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
+  it('keeps the client status of a Fastify error thrown inside a handler', () => {
+    catchException(
+      Object.assign(new Error('request file too large'), {
+        code: 'FST_REQ_FILE_TOO_LARGE',
+        statusCode: 413,
+      })
+    );
+
+    expect(reply.status).toHaveBeenCalledWith(HttpStatus.PAYLOAD_TOO_LARGE);
+    expect(reply.send).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'request file too large' })
+    );
+  });
+
+  it('does not adopt the status of a third-party error', () => {
+    catchException(Object.assign(new Error('provider said no'), { statusCode: 401 }));
+
+    expect(reply.status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
+  });
+
+  it('passes a stable error code through to the client', () => {
+    catchException(new HttpException({ message: 'Limit', code: 'DAILY_SOLVE_LIMIT' }, 429));
+
+    expect(reply.send).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Limit', code: 'DAILY_SOLVE_LIMIT' })
+    );
+  });
+
   it('uses a string message from an HTTP exception response', () => {
     catchException(new BadRequestException('invalid input'));
 

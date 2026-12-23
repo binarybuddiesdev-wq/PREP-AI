@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { AI_TOKEN_BUDGET_REACHED } from '@/common/constants/api.constants.js';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import type { Agent } from '@mastra/core/agent';
 import { MetricsService } from '@/modules/metrics/metrics.service.js';
 import { TheoryAiTokenBudgetService } from '@/modules/theory/theory-ai-token-budget.service.js';
 import { chatWithFailover, getModel } from '@/mastra/providers.js';
+import { readTotalTokens } from '@/common/utils/token-usage.js';
 import { redactPersonalInformation } from '@/common/utils/personal-information-redaction.js';
 import {
   createPromptInjectionGuard,
@@ -61,7 +64,10 @@ export class StudyChatModelService {
       guardTokenAllowance;
     const reservation = await this.tokenBudget.reserve(clerkUserId, randomUUID(), estimatedTokens);
     if (!reservation.allowed) {
-      throw new HttpException('Daily AI token budget reached', HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException(
+        { message: AI_TOKEN_BUDGET_REACHED, code: ERROR_CODES.AI_TOKEN_BUDGET },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
     }
 
     let injectionDetected = false;
@@ -130,20 +136,4 @@ function redactPromptValue(value: unknown): unknown {
     );
   }
   return value;
-}
-
-async function readTotalTokens(usage: unknown): Promise<number | undefined> {
-  try {
-    const resolved = await usage;
-    if (!resolved || typeof resolved !== 'object') return undefined;
-    const tokenUsage = resolved as Record<string, unknown>;
-    const total = Number(tokenUsage['totalTokens']);
-    if (Number.isSafeInteger(total) && total >= 0) return total;
-    const input = Number(tokenUsage['inputTokens'] ?? tokenUsage['promptTokens']);
-    const output = Number(tokenUsage['outputTokens'] ?? tokenUsage['completionTokens']);
-    const sum = input + output;
-    return Number.isSafeInteger(sum) && sum >= 0 ? sum : undefined;
-  } catch {
-    return undefined;
-  }
 }

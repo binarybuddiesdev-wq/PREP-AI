@@ -1,5 +1,6 @@
 import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { Module } from '@nestjs/common';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,7 @@ import { StudyChatModule } from './modules/study-chat/study-chat.module.js';
 import { TracingModule } from './telemetry/tracing.module.js';
 import { MongoIdempotencyCleanupScheduler } from './common/idempotency/mongo-idempotency-cleanup.scheduler.js';
 import { PrismaService } from './prisma/prisma.service.js';
+import { ClerkAuthGuard } from './common/guards/clerk-auth.guard.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -57,6 +59,8 @@ const __dirname = dirname(__filename);
   ],
   controllers: [],
   providers: [
+    // Routes are closed by default; @Public() is the only way to open one.
+    { provide: APP_GUARD, useClass: ClerkAuthGuard },
     {
       provide: MongoIdempotencyCleanupScheduler,
       useFactory: (prisma: PrismaService) => new MongoIdempotencyCleanupScheduler(prisma),

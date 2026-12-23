@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import type { PaymentSubscription } from '@/generated/postgresql-client/index.js';
 import { PrismaPostgresqlService } from '@/prisma/prisma.service.js';
@@ -18,7 +19,7 @@ import { hasPaidAccess, normalizeProviderStatus } from './payment-state.js';
 import {
   currentSubscriptionWhere,
   inProgressSubscriptionWhere,
-} from './payment-subscription-filters.js';
+} from '@/common/utils/payment-subscription-filters.js';
 import { runWithUserLock } from './payment-user-lock.js';
 import type { IRazorpaySubscription } from './razorpay-provider.js';
 import { RazorpayProvider } from './razorpay-provider.js';
@@ -52,7 +53,10 @@ export class PaymentSubscriptionService {
       throw new BadRequestException('A valid Idempotency-Key header is required');
     }
     if (!this.provider.isCheckoutConfigured) {
-      throw new ServiceUnavailableException(SUBSCRIPTIONS_NOT_CONFIGURED_MESSAGE);
+      throw new ServiceUnavailableException({
+        message: SUBSCRIPTIONS_NOT_CONFIGURED_MESSAGE,
+        code: ERROR_CODES.BILLING_NOT_CONFIGURED,
+      });
     }
 
     const local = await this.reserveSubscriptionRequest(userId, input, idempotencyKey);
@@ -86,7 +90,10 @@ export class PaymentSubscriptionService {
 
   async cancelCurrentSubscription(userId: string) {
     if (!this.provider.isCheckoutConfigured) {
-      throw new ServiceUnavailableException(SUBSCRIPTIONS_NOT_CONFIGURED_MESSAGE);
+      throw new ServiceUnavailableException({
+        message: SUBSCRIPTIONS_NOT_CONFIGURED_MESSAGE,
+        code: ERROR_CODES.BILLING_NOT_CONFIGURED,
+      });
     }
 
     let response: TSubscriptionResponse;

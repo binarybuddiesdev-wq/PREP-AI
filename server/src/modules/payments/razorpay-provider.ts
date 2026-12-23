@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { ConfigService } from '@nestjs/config';
 import Razorpay from 'razorpay';
 
@@ -166,9 +167,10 @@ export class RazorpayProvider {
 
   private requireClient(): IRazorpayClient {
     if (!this.isCheckoutConfigured || !this.client) {
-      throw new ServiceUnavailableException(
-        'Razorpay subscriptions are not configured on this server'
-      );
+      throw new ServiceUnavailableException({
+        message: 'Razorpay subscriptions are not configured on this server',
+        code: ERROR_CODES.BILLING_NOT_CONFIGURED,
+      });
     }
     return this.client;
   }

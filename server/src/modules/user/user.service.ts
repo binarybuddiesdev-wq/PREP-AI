@@ -1,12 +1,21 @@
 import { Prisma } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '@/prisma/prisma.service.js';
+import { PrismaPostgresqlService, PrismaService } from '@/prisma/prisma.service.js';
+import { currentSubscriptionWhere } from '@/common/utils/payment-subscription-filters.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { createClerkClient } from '@clerk/clerk-sdk-node';
 
-import { ClerkUserDataDto } from './dto/index.js';
+import { primaryEmailOf, type ClerkUserData } from './dto/index.js';
 import { AuditLogService } from '@/modules/audit/audit-log.service.js';
+import { ACCOUNT_EMAIL_IN_USE } from '@/common/constants/api.constants.js';
+
+const MAX_CREATE_ATTEMPTS = 3;
 
 @Injectable()
 export class UserService {
@@ -14,13 +23,15 @@ export class UserService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     @InjectPinoLogger(UserService.name) private readonly logger: PinoLogger,
-    private readonly auditLog: AuditLogService
+    private readonly auditLog: AuditLogService,
+    private readonly postgres: PrismaPostgresqlService
   ) {}
 
-  async createUser(dto: ClerkUserDataDto) {
-    const { email_addresses, id, first_name, last_name, image_url } = dto;
+  async createUser(dto: ClerkUserData) {
+    const { id, first_name, last_name, image_url } = dto;
+    const email = primaryEmailOf(dto);
 
-    if (!email_addresses || email_addresses.length === 0) {
+    if (!email) {
       throw new BadRequestException('User must have at least one email address');
     }
 
@@ -33,23 +44,12 @@ export class UserService {
       return existingUser;
     }
 
-    let user;
-    try {
-      user = await this.prisma.user.create({
-        data: {
-          clerkUserId: id,
-          email: email_addresses[0].email_address,
-          name: `${first_name ?? ''} ${last_name ?? ''}`.trim(),
-          avatarUrl: image_url,
-          role: 'USER',
-          isNewUser: true,
-        },
-      });
-    } catch (error: unknown) {
-      const recovered = await this.findAfterCreateRace(error, id);
-      if (recovered) return recovered;
-      throw error;
-    }
+    const user = await this.insertUser({
+      clerkUserId: id,
+      email,
+      name: `${first_name ?? ''} ${last_name ?? ''}`.trim(),
+      avatarUrl: image_url ?? undefined,
+    });
 
     this.logger.info({ userId: user.id }, 'User registered successfully');
     return user;
@@ -61,12 +61,76 @@ export class UserService {
     });
   }
 
-  private async findAfterCreateRace(error: unknown, clerkUserId: string) {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
-      return null;
+  private async insertUser(profile: {
+    clerkUserId: string;
+    email: string;
+    name: string;
+    avatarUrl?: string | null;
+  }) {
+    const data = { ...profile, role: 'USER' as const, isNewUser: true };
+    // A concurrent request can create this user, or erase the stale one, between any two steps.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.prisma.user.create({ data });
+      } catch (error: unknown) {
+        if (!this.isPrismaError(error, 'P2002')) throw error;
+        const winner = await this.prisma.user.findUnique({
+          where: { clerkUserId: profile.clerkUserId },
+        });
+        if (winner) return winner;
+        const released = await this.releaseEmail(profile.email, profile.clerkUserId);
+        if (!released && attempt === MAX_CREATE_ATTEMPTS) throw error;
+      }
     }
+  }
 
-    return this.prisma.user.findUnique({ where: { clerkUserId } });
+  // A missed user.deleted webhook leaves the old row holding the email. Accounts are never
+  // merged: the old one is erased, and only once Clerk confirms it no longer exists.
+  private async releaseEmail(email: string, claimantClerkUserId: string) {
+    const holder = await this.prisma.user.findUnique({ where: { email } });
+    if (!holder || holder.clerkUserId === claimantClerkUserId) return false;
+
+    const secretKey = this.config.get<string>('CLERK_SECRET_KEY');
+    if (!secretKey) {
+      throw new ConflictException(ACCOUNT_EMAIL_IN_USE);
+    }
+    try {
+      await createClerkClient({ secretKey }).users.getUser(holder.clerkUserId);
+    } catch (error: unknown) {
+      if ((error as { status?: number }).status !== 404) throw error;
+      await this.eraseStaleAccount(holder.clerkUserId);
+      return true;
+    }
+    throw new ConflictException(ACCOUNT_EMAIL_IN_USE);
+  }
+
+  private async eraseStaleAccount(clerkUserId: string) {
+    // Erasing would leave a live subscription charging with no account to cancel it from.
+    if (await this.hasCurrentSubscription(clerkUserId)) {
+      this.logger.error(
+        { clerkUserId },
+        'Stale account has a subscription; cancel it and erase the account manually'
+      );
+      throw new ConflictException(ACCOUNT_EMAIL_IN_USE);
+    }
+    try {
+      await this.deleteUser(clerkUserId);
+    } catch (error: unknown) {
+      // P2025: a concurrent request erased it first.
+      if (!this.isPrismaError(error, 'P2025')) throw error;
+    }
+  }
+
+  private async hasCurrentSubscription(clerkUserId: string) {
+    if (!this.config.get<string>('POSTGRESQL_URL')) return false;
+    const count = await this.postgres.withTenantContext(clerkUserId, (tx) =>
+      tx.paymentSubscription.count({ where: currentSubscriptionWhere(clerkUserId) })
+    );
+    return count > 0;
+  }
+
+  private isPrismaError(error: unknown, code: 'P2002' | 'P2025') {
+    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
   }
 
   async findOrCreateUser(clerkUserId: string) {
@@ -94,27 +158,14 @@ export class UserService {
         ?.emailAddress ??
       clerkUser.emailAddresses?.[0]?.emailAddress ??
       '';
+    if (!primaryEmail) {
+      throw new BadRequestException('User must have at least one email address');
+    }
 
     const name = [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ');
-    const avatarUrl = (clerkUser as unknown as Record<string, string>).image_url ?? null;
+    const avatarUrl = clerkUser.imageUrl ?? null;
 
-    let user;
-    try {
-      user = await this.prisma.user.create({
-        data: {
-          clerkUserId,
-          email: primaryEmail,
-          name,
-          avatarUrl,
-          role: 'USER',
-          isNewUser: true,
-        },
-      });
-    } catch (error: unknown) {
-      const recovered = await this.findAfterCreateRace(error, clerkUserId);
-      if (recovered) return recovered;
-      throw error;
-    }
+    const user = await this.insertUser({ clerkUserId, email: primaryEmail, name, avatarUrl });
 
     this.logger.info({ userId: user.id }, 'User created via lazy sync');
     return user;
@@ -133,10 +184,15 @@ export class UserService {
       return null;
     }
 
-    const updated = await this.prisma.user.update({
-      where: { clerkUserId },
-      data,
-    });
+    const update = () => this.prisma.user.update({ where: { clerkUserId }, data });
+    let updated;
+    try {
+      updated = await update();
+    } catch (error: unknown) {
+      if (!data.email || !this.isPrismaError(error, 'P2002')) throw error;
+      await this.releaseEmail(data.email, clerkUserId);
+      updated = await update();
+    }
 
     this.logger.info({ userId: updated.id }, 'User updated');
     return updated;

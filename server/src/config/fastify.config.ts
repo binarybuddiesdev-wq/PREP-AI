@@ -8,6 +8,8 @@ import { PDF_LIMIT_DEFAULTS } from '@/common/utils/pdf-limits.js';
 import type { MetricsService } from '@/modules/metrics/metrics.service.js';
 import { parseCorsOrigins } from './cors-origins.js';
 
+const UNLIMITED_PATHS = new Set(['/health', '/healthz', '/readyz', '/metrics']);
+
 export const registerFastifyPlugins = async (
   app: NestFastifyApplication,
   redis: Redis,
@@ -37,6 +39,8 @@ export const registerFastifyPlugins = async (
   await app.register(fastifyRateLimit, {
     redis,
     skipOnError: false,
+    // A load balancer that gets 429 would restart a healthy server. Metrics has its own token.
+    allowList: (req: { url: string }) => UNLIMITED_PATHS.has(req.url.split('?')[0] ?? ''),
     max: (req) => {
       if (req.url.startsWith('/api/v1/auth/')) {
         return 10;

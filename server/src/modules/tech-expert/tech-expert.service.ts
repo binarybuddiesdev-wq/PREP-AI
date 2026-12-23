@@ -1,10 +1,27 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  AI_TOKEN_BUDGET_REACHED,
+  TECH_EXPERT_RATE_LIMITED,
+  TECH_EXPERT_UNAVAILABLE,
+} from '@/common/constants/api.constants.js';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { RedisService } from '@/common/redis/redis.service.js';
+import { readTotalTokens } from '@/common/utils/token-usage.js';
+import { TheoryAiTokenBudgetService } from '@/modules/theory/theory-ai-token-budget.service.js';
 import { redactPersonalInformation } from '@/common/utils/personal-information-redaction.js';
 import { MetricsService } from '../metrics/metrics.service.js';
 import { mastra } from '../../mastra/mastra.config.js';
 import { chatWithFailover, getModel, streamWithFailover } from '../../mastra/providers.js';
 import {
   createPromptInjectionGuard,
+  estimatePromptInjectionGuardTokens,
   PROMPT_INJECTION_BLOCKED_MESSAGE,
   PROMPT_INJECTION_GUARD_UNAVAILABLE_MESSAGE,
   isPromptInjectionGuardFailure,
@@ -17,15 +34,27 @@ import {
   TechAnswer,
 } from './tech-expert.types.js';
 
+const MAX_OUTPUT_TOKENS = 2_048;
+const PROMPT_OVERHEAD_TOKENS = 256;
+const QUESTIONS_PER_MINUTE = 10;
+
 @Injectable()
 export class TechExpertService {
   private readonly logger = new Logger(TechExpertService.name);
 
-  constructor(private readonly metrics: MetricsService) {}
+  constructor(
+    private readonly metrics: MetricsService,
+    private readonly redis: RedisService,
+    private readonly tokenBudget: TheoryAiTokenBudgetService
+  ) {}
 
-  public async askQuestion(payload: ITechExpertRequest): Promise<ITechExpertResponse> {
+  public async askQuestion(
+    userId: string,
+    payload: ITechExpertRequest
+  ): Promise<ITechExpertResponse> {
     let injectionDetected = false;
     const providerQuestion = redactPersonalInformation(payload.question);
+    const budget = await this.reserveBudget(userId, providerQuestion);
     try {
       this.logger.log('Tech Expert question received');
 
@@ -44,6 +73,7 @@ export class TechExpertService {
           try {
             return await agent.generate(JSON.stringify({ question: providerQuestion }), {
               model: getModel(provider),
+              modelSettings: { maxOutputTokens: MAX_OUTPUT_TOKENS },
               inputProcessors: [
                 createPromptInjectionGuard(provider, ({ flagged }) => {
                   if (flagged) injectionDetected = true;
@@ -66,6 +96,11 @@ export class TechExpertService {
           this.metrics.recordMastraAgentDuration('tech_expert', provider, fallback, duration)
       );
 
+      const usedTokens = await readTotalTokens(response.usage);
+      if (usedTokens !== undefined) {
+        await this.settleBudget(budget.reservation, usedTokens + budget.guardTokens);
+      }
+
       const answer = (response.object as TechAnswer) || fallback;
 
       return {
@@ -85,21 +120,13 @@ export class TechExpertService {
         this.logger.warn('Tech Expert request rejected because the prompt-injection guard failed');
         return { data: null, error: PROMPT_INJECTION_GUARD_UNAVAILABLE_MESSAGE, meta: {} };
       }
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.logger.error(
-        'Tech Expert answer generation failed',
-        error instanceof Error ? error.stack : undefined
-      );
-
-      return {
-        data: null,
-        error: errorMessage,
-        meta: {},
-      };
+      // The provider's own message is logged by the filter and never sent to the caller.
+      throw new ServiceUnavailableException(TECH_EXPERT_UNAVAILABLE, { cause: error });
     }
   }
 
   public async *streamQuestion(
+    userId: string,
     payload: ITechExpertRequest,
     abortSignal?: AbortSignal
   ): AsyncGenerator<string> {
@@ -107,23 +134,27 @@ export class TechExpertService {
     const agent = mastra.getAgent('techExpertAgent');
     let injectionDetected = false;
     const providerQuestion = redactPersonalInformation(payload.question);
+    const budget = await this.reserveBudget(userId, providerQuestion);
+    let answerBytes = 0;
+    let streamUsage: unknown;
 
     try {
-      yield* streamWithFailover(
+      const chunks = streamWithFailover(
         async (provider) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
           try {
-            return (
-              await agent.stream(JSON.stringify({ question: providerQuestion }), {
-                model: getModel(provider),
-                inputProcessors: [
-                  createPromptInjectionGuard(provider, ({ flagged }) => {
-                    if (flagged) injectionDetected = true;
-                  }),
-                ],
-                ...(abortSignal ? { abortSignal } : {}),
-              })
-            ).textStream;
+            const result = await agent.stream(JSON.stringify({ question: providerQuestion }), {
+              model: getModel(provider),
+              modelSettings: { maxOutputTokens: MAX_OUTPUT_TOKENS },
+              inputProcessors: [
+                createPromptInjectionGuard(provider, ({ flagged }) => {
+                  if (flagged) injectionDetected = true;
+                }),
+              ],
+              ...(abortSignal ? { abortSignal } : {}),
+            });
+            streamUsage = result.usage;
+            return result.textStream;
           } catch (error) {
             if (injectionDetected) throw new PromptInjectionBlockedError();
             throw error;
@@ -133,6 +164,17 @@ export class TechExpertService {
         (provider, fallback, duration) =>
           this.metrics.recordMastraAgentDuration('tech_expert', provider, fallback, duration)
       );
+      for await (const chunk of chunks) {
+        answerBytes += Buffer.byteLength(chunk, 'utf8');
+        yield chunk;
+      }
+      const reportedTokens = await readTotalTokens(streamUsage);
+      // Bytes overstate tokens, so the estimate is capped at what was reserved.
+      const usedTokens =
+        reportedTokens === undefined
+          ? budget.inputTokens + Math.min(answerBytes, MAX_OUTPUT_TOKENS)
+          : reportedTokens + budget.guardTokens;
+      await this.settleBudget(budget.reservation, usedTokens);
     } catch (error: unknown) {
       if (injectionDetected || error instanceof PromptInjectionBlockedError) {
         this.logger.warn('Tech Expert streaming request blocked by the prompt-injection guard');
@@ -147,6 +189,46 @@ export class TechExpertService {
         error instanceof Error ? error.stack : undefined
       );
       throw error;
+    }
+  }
+
+  private async reserveBudget(userId: string, question: string) {
+    const minute = Math.floor(Date.now() / 60_000);
+    const rate = await this.redis.reserveQuota(
+      `tech-expert:rate:${userId}:${minute}`,
+      QUESTIONS_PER_MINUTE,
+      60
+    );
+    if (!rate.allowed) {
+      throw new HttpException(TECH_EXPERT_RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const guardTokens = estimatePromptInjectionGuardTokens(question);
+    const inputTokens = Buffer.byteLength(question, 'utf8') + PROMPT_OVERHEAD_TOKENS + guardTokens;
+    const reservation = await this.tokenBudget.reserve(
+      userId,
+      randomUUID(),
+      inputTokens + MAX_OUTPUT_TOKENS
+    );
+    if (!reservation.allowed) {
+      throw new HttpException(
+        { message: AI_TOKEN_BUDGET_REACHED, code: ERROR_CODES.AI_TOKEN_BUDGET },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+    return { reservation, inputTokens, guardTokens };
+  }
+
+  private async settleBudget(
+    reservation: Parameters<TheoryAiTokenBudgetService['settle']>[0],
+    usedTokens: number
+  ) {
+    try {
+      await this.tokenBudget.settle(reservation, usedTokens);
+    } catch (error) {
+      this.logger.warn(
+        `Could not settle tech expert token usage; keeping the reservation: ${String(error)}`
+      );
     }
   }
 }

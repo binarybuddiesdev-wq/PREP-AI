@@ -14,10 +14,19 @@ import type { RawBodyRequest } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Webhook } from 'svix';
+import type { ZodType } from 'zod';
+import { Public } from '@/common/decorators/public.decorator.js';
 import { UserService } from './user.service.js';
-import { ClerkWebhookEventDto } from './dto/index.js';
+import {
+  clerkWebhookEnvelopeSchema,
+  clerkWebhookEventSchema,
+  primaryEmailOf,
+} from './dto/index.js';
 import { MetricsService } from '../metrics/metrics.service.js';
 import { AuditLogService } from '@/modules/audit/audit-log.service.js';
+import { INVALID_WEBHOOK_PAYLOAD } from '@/common/constants/api.constants.js';
+
+const HANDLED_TYPES = new Set(['user.created', 'user.updated', 'user.deleted']);
 
 @Controller('webhooks')
 export class WebhookController {
@@ -29,10 +38,11 @@ export class WebhookController {
     @InjectPinoLogger(WebhookController.name) private readonly logger: PinoLogger
   ) {}
 
+  @Public()
   @Post('clerk')
   @HttpCode(HttpStatus.OK)
   async handleClerkWebhook(
-    @Body() body: ClerkWebhookEventDto,
+    @Body() body: unknown,
     @Headers('svix-id') svixId: string,
     @Headers('svix-timestamp') svixTimestamp: string,
     @Headers('svix-signature') svixSignature: string,
@@ -70,34 +80,46 @@ export class WebhookController {
       throw new BadRequestException('Invalid webhook signature');
     }
 
-    const { type, data } = body;
+    const envelope = this.parsePayload(clerkWebhookEnvelopeSchema, body);
+    if (!HANDLED_TYPES.has(envelope.type)) {
+      this.logger.warn({ type: envelope.type }, 'Unhandled webhook event type');
+      return { received: true, skipped: true };
+    }
 
-    this.logger.info({ type, clerkUserId: data.id }, 'Processing Clerk webhook');
+    const event = this.parsePayload(clerkWebhookEventSchema, body);
+    this.logger.info({ type: event.type, clerkUserId: event.data.id }, 'Processing Clerk webhook');
 
-    switch (type) {
+    switch (event.type) {
       case 'user.created': {
-        const user = await this.userService.createUser(data);
+        const user = await this.userService.createUser(event.data);
         this.logger.info({ userId: user.id }, 'User created via webhook');
         return { received: true, userId: user.id };
       }
       case 'user.updated': {
+        const { data } = event;
         const user = await this.userService.updateUser(data.id, {
-          email: data.email_addresses?.[0]?.email_address,
+          email: primaryEmailOf(data),
           name: `${data.first_name ?? ''} ${data.last_name ?? ''}`.trim(),
-          avatarUrl: data.image_url,
+          avatarUrl: data.image_url ?? undefined,
         });
         this.logger.info({ userId: user?.id }, 'User updated via webhook');
         return { received: true, userId: user?.id };
       }
       case 'user.deleted': {
-        const user = await this.userService.deleteUser(data.id, svixId);
+        const user = await this.userService.deleteUser(event.data.id, svixId);
         this.logger.info({ userId: user?.id }, 'User deleted via webhook');
         return { received: true };
       }
-      default: {
-        this.logger.warn({ type }, 'Unhandled webhook event type');
-        return { received: true, skipped: true };
-      }
     }
+  }
+
+  private parsePayload<T>(schema: ZodType<T>, body: unknown): T {
+    const result = schema.safeParse(body);
+    if (!result.success) {
+      const fields = result.error.issues.map((issue) => issue.path.join('.')).join(', ');
+      this.logger.warn({ fields }, 'Clerk webhook payload failed validation');
+      throw new BadRequestException(INVALID_WEBHOOK_PAYLOAD);
+    }
+    return result.data;
   }
 }

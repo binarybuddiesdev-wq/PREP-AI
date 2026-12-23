@@ -6,6 +6,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService, PrismaPostgresqlService } from '@/prisma/prisma.service.js';
@@ -104,7 +105,10 @@ export class CodingExecutionRequestService {
     }
 
     if (reservation.status === 'limit') {
-      throw new ConflictException(CODING_DAILY_LIMIT_REACHED);
+      throw new HttpException(
+        { message: CODING_DAILY_LIMIT_REACHED, code: ERROR_CODES.DAILY_SOLVE_LIMIT },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
     }
     if (reservation.status === 'in_progress') {
       const concurrentReplay = await this.findReplay(sessionId, userId, executionId, dto, 'submit');

@@ -4,7 +4,6 @@ import type { RawBodyRequest } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { WebhookController } from './webhook.controller.js';
 import { UserService } from './user.service.js';
-import type { ClerkWebhookEventDto } from './dto/index.js';
 import { BadRequestException } from '@nestjs/common';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MetricsService } from '../metrics/metrics.service.js';
@@ -65,7 +64,7 @@ describe('WebhookController', () => {
     rawBody: Buffer = Buffer.from(JSON.stringify(body))
   ) =>
     controller.handleClerkWebhook(
-      body as unknown as ClerkWebhookEventDto,
+      body,
       headers['svix-id'],
       headers['svix-timestamp'],
       headers['svix-signature'],
@@ -107,8 +106,8 @@ describe('WebhookController', () => {
   describe('handleClerkWebhook', () => {
     it('verifies the original raw request body', async () => {
       userService.createUser.mockResolvedValue(mockUser);
-      const rawBody = Buffer.from('{ "type" : "user.created", "data" : {"id":"clerk_123"} }');
-      const body = { type: 'user.created', data: { id: 'clerk_123' } };
+      const rawBody = Buffer.from('{ "type" : "session.created", "data" : {"id":"sess_1"} }');
+      const body = { type: 'session.created', data: { id: 'sess_1' } };
 
       await invokeWebhook(body, validHeaders, rawBody);
 

@@ -3,12 +3,14 @@ import {
   Post,
   Body,
   BadRequestException,
+  HttpException,
   UsePipes,
   HttpCode,
   Res,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
+import { CurrentUser } from '@/common/decorators/current-user.decorator.js';
 import { TechExpertService } from './tech-expert.service.js';
 import {
   ITechExpertResponse,
@@ -41,8 +43,14 @@ export class TechExpertController {
     description: 'Successful AI response about technology topics',
     type: TechExpertResponseDto,
   })
-  public async ask(@Body() body: TechExpertRequestDto): Promise<ITechExpertResponse> {
-    return this.techExpertService.askQuestion(body);
+  @ApiResponse({ status: 401, description: 'Sign-in required' })
+  @ApiResponse({ status: 429, description: 'Question rate or daily AI token budget reached' })
+  @ApiResponse({ status: 503, description: 'No provider could answer' })
+  public async ask(
+    @CurrentUser('id') userId: string,
+    @Body() body: TechExpertRequestDto
+  ): Promise<ITechExpertResponse> {
+    return this.techExpertService.askQuestion(userId, body);
   }
 
   @Post('stream')
@@ -53,12 +61,15 @@ export class TechExpertController {
   @ApiBody({ type: TechExpertRequestDto })
   @ApiResponse({ status: 200, description: 'SSE stream with delta, done, or error events' })
   @ApiResponse({ status: 503, description: 'The answer stream could not be started' })
+  @ApiResponse({ status: 401, description: 'Sign-in required' })
+  @ApiResponse({ status: 429, description: 'Question rate or daily AI token budget reached' })
   public async stream(
+    @CurrentUser('id') userId: string,
     @Body() body: TechExpertRequestDto,
     @Res() reply: FastifyReply
   ): Promise<void> {
     const abortController = new AbortController();
-    const stream = this.techExpertService.streamQuestion(body, abortController.signal);
+    const stream = this.techExpertService.streamQuestion(userId, body, abortController.signal);
     const iterator = stream[Symbol.asyncIterator]();
     let disconnected = false;
 
@@ -83,6 +94,10 @@ export class TechExpertController {
       if (error instanceof PromptInjectionBlockedError) {
         await iterator.return?.(undefined);
         throw new BadRequestException(PROMPT_INJECTION_BLOCKED_MESSAGE);
+      }
+      if (error instanceof HttpException) {
+        await iterator.return?.(undefined);
+        throw error;
       }
       throw new ServiceUnavailableException('Unable to start answer stream. Please try again.');
     }

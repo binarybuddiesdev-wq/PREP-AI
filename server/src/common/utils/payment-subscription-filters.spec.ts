@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   currentSubscriptionWhere,
   inProgressSubscriptionWhere,
-} from './payment-subscription-filters.js';
+} from '@/common/utils/payment-subscription-filters.js';
 
 const now = new Date('2026-11-04T00:00:00Z');
 

@@ -3,7 +3,10 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService, PrismaPostgresqlService } from '@/prisma/prisma.service.js';
@@ -68,7 +71,12 @@ export class CodingReviewRequestService {
         }
       );
     }
-    if (!reservation.allowed) throw new ConflictException(CODING_DAILY_REVIEW_LIMIT_REACHED);
+    if (!reservation.allowed) {
+      throw new HttpException(
+        { message: CODING_DAILY_REVIEW_LIMIT_REACHED, code: ERROR_CODES.DAILY_REVIEW_LIMIT },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
 
     let quotaReserved = true;
     const releaseQuota = async () => {

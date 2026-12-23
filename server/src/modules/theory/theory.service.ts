@@ -1,12 +1,14 @@
 import {
   Injectable,
   BadRequestException,
-  ForbiddenException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   ConflictException,
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
@@ -174,7 +176,10 @@ export class TheoryService {
     if (!isQuotaReserved) {
       const concurrentSession = await findExistingSession();
       if (concurrentSession) return replayExistingSession(concurrentSession);
-      throw new ForbiddenException(THEORY_DAILY_LIMIT_REACHED);
+      throw new HttpException(
+        { message: THEORY_DAILY_LIMIT_REACHED, code: ERROR_CODES.DAILY_SESSION_LIMIT },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
     }
 
     let session: TheorySession;

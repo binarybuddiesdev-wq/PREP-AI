@@ -47,9 +47,8 @@ export class TraceInterceptor implements NestInterceptor {
         next.handle().subscribe({
           next: (value) => subscriber.next(value),
           error: (error: unknown) => {
-            let statusCode = 500;
-            if (Number.isInteger(response.statusCode)) statusCode = response.statusCode as number;
-            else if (error instanceof HttpException) statusCode = error.getStatus();
+            // The exception filter runs after this, so the reply still says 200 here.
+            const statusCode = statusOfError(error);
             span.setAttribute('http.response.status_code', statusCode);
             if (statusCode >= 500) span.setStatus({ code: SpanStatusCode.ERROR });
             subscriber.error(error);
@@ -64,6 +63,12 @@ export class TraceInterceptor implements NestInterceptor {
       )
     ).pipe(finalize(() => span.end()));
   }
+}
+
+function statusOfError(error: unknown): number {
+  if (error instanceof HttpException) return error.getStatus();
+  const { statusCode } = (error ?? {}) as { statusCode?: unknown };
+  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500 ? statusCode : 500;
 }
 
 function normalizeRoute(route: unknown): string {

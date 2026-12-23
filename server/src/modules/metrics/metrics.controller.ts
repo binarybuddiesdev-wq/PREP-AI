@@ -1,6 +1,7 @@
 import { Controller, Get, Headers, Inject, Optional, Res } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyReply } from 'fastify';
+import { Public } from '@/common/decorators/public.decorator.js';
 import { MetricsService } from './metrics.service.js';
 
 @Controller()
@@ -10,6 +11,7 @@ export class MetricsController {
     @Optional() @Inject('METRICS_BEARER_TOKEN') private readonly bearerToken?: string
   ) {}
 
+  @Public()
   @Get('metrics')
   async scrape(
     @Headers('authorization') authorization: string | undefined,

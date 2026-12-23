@@ -42,6 +42,11 @@ export class ClerkAuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest();
+    // Controllers that list this guard run it again after the global one.
+    if (request.user) {
+      return true;
+    }
+
     const authorization = request.headers.authorization;
     if (!authorization) {
       this.metrics.recordClerkAuthFailure('missing_header');

@@ -16,6 +16,7 @@ const redisMocks = vi.hoisted(() => ({
     incr: vi.fn(),
     info: vi.fn(),
     hgetall: vi.fn(),
+    connect: vi.fn(),
   },
   constructor: vi.fn(),
 }));
@@ -464,4 +465,31 @@ describe('RedisService unique quota reservations', () => {
       expect(receivedToken).toBe(reservationToken);
     }
   );
+
+  it('should open the connection at startup, before any command can be rejected', async () => {
+    redisMocks.client.connect.mockReset().mockResolvedValue(undefined);
+
+    await service.onModuleInit();
+
+    expect(redisMocks.client.connect).toHaveBeenCalledOnce();
+  });
+
+  it('should start anyway and warn when Redis is down', async () => {
+    redisMocks.client.connect.mockReset().mockRejectedValue(new Error('ECONNREFUSED'));
+
+    await expect(service.onModuleInit()).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('should not hold startup for an unreachable Redis', async () => {
+    vi.useFakeTimers();
+    redisMocks.client.connect.mockReset().mockReturnValue(new Promise(() => undefined));
+
+    const started = service.onModuleInit();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    await expect(started).resolves.toBeUndefined();
+    vi.useRealTimers();
+  });
 });

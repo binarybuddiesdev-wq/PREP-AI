@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service.js';
-import { PrismaService } from '@/prisma/prisma.service.js';
+import { PrismaPostgresqlService, PrismaService } from '@/prisma/prisma.service.js';
 import { ConfigService } from '@nestjs/config';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { AuditLogService } from '@/modules/audit/audit-log.service.js';
@@ -30,6 +30,7 @@ describe('UserService', () => {
     studyChatConversation: { deleteMany: ReturnType<typeof vi.fn> };
     studyChatOperation: { deleteMany: ReturnType<typeof vi.fn> };
   };
+  const countSubscriptions = vi.fn();
   let mockPinoLogger: {
     info: ReturnType<typeof vi.fn>;
     warn: ReturnType<typeof vi.fn>;
@@ -57,6 +58,8 @@ describe('UserService', () => {
   };
 
   beforeEach(async () => {
+    mockGetClerkUser.mockReset();
+    countSubscriptions.mockReset().mockResolvedValue(0);
     prisma = {
       user: {
         findUnique: vi.fn(),
@@ -84,6 +87,13 @@ describe('UserService', () => {
       providers: [
         UserService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: PrismaPostgresqlService,
+          useValue: {
+            withTenantContext: (_userId: string, operation: (tx: unknown) => unknown) =>
+              operation({ paymentSubscription: { count: countSubscriptions } }),
+          },
+        },
         { provide: ConfigService, useValue: { get: vi.fn(() => 'sk_test_secret') } },
         { provide: AuditLogService, useValue: { append: vi.fn().mockResolvedValue(undefined) } },
         { provide: 'PinoLogger:UserService', useValue: mockPinoLogger },
@@ -150,7 +160,6 @@ describe('UserService', () => {
       prisma.user.create.mockRejectedValue(duplicateError);
 
       await expect(service.createUser(mockClerkDto)).rejects.toBe(duplicateError);
-      expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
     });
 
     it('should rethrow unrelated create errors without another lookup', async () => {
@@ -215,6 +224,159 @@ describe('UserService', () => {
     });
   });
 
+  describe('a stale account holding the same email', () => {
+    const duplicateEmail = () =>
+      new Prisma.PrismaClientKnownRequestError('duplicate', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+    const staleUser = { ...mockUser, id: 'user_stale', clerkUserId: 'clerk_old' };
+
+    beforeEach(() => {
+      prisma.user.findUnique.mockImplementation(({ where }) =>
+        Promise.resolve(
+          where.email || where.clerkUserId === staleUser.clerkUserId ? staleUser : null
+        )
+      );
+      prisma.user.create.mockRejectedValueOnce(duplicateEmail()).mockResolvedValue(mockUser);
+    });
+
+    it('should erase the stale account and create the new one when Clerk no longer has it', async () => {
+      mockGetClerkUser.mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }));
+
+      await expect(service.createUser(mockClerkDto)).resolves.toEqual(mockUser);
+
+      expect(mockGetClerkUser).toHaveBeenCalledWith('clerk_old');
+      expect(prisma.user.delete).toHaveBeenCalledWith({ where: { clerkUserId: 'clerk_old' } });
+      expect(prisma.user.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('should refuse with a conflict while the other Clerk account still exists', async () => {
+      mockGetClerkUser.mockResolvedValue({ id: 'clerk_old' });
+
+      await expect(service.createUser(mockClerkDto)).rejects.toThrow(ConflictException);
+
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+    });
+
+    it('should delete nothing when Clerk cannot be reached', async () => {
+      const outage = Object.assign(new Error('clerk down'), { status: 503 });
+      mockGetClerkUser.mockRejectedValue(outage);
+
+      await expect(service.createUser(mockClerkDto)).rejects.toBe(outage);
+
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a stale account that may still be billed or is reached twice', () => {
+    const uniqueViolation = () =>
+      new Prisma.PrismaClientKnownRequestError('duplicate', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+    const missingRecord = () =>
+      new Prisma.PrismaClientKnownRequestError('missing', {
+        code: 'P2025',
+        clientVersion: 'test',
+      });
+    const staleRow = { ...mockUser, id: 'user_stale', clerkUserId: 'clerk_old' };
+    let rows: (typeof mockUser)[];
+
+    // Enforces the two unique keys, so concurrent calls collide as they would in MongoDB.
+    beforeEach(() => {
+      rows = [{ ...staleRow }];
+      const find = (where: { clerkUserId?: string; email?: string }) =>
+        rows.find((row) =>
+          where.email ? row.email === where.email : row.clerkUserId === where.clerkUserId
+        ) ?? null;
+      prisma.user.findUnique.mockImplementation(async ({ where }) => find(where));
+      prisma.user.create.mockImplementation(async ({ data }) => {
+        if (find({ clerkUserId: data.clerkUserId }) || find({ email: data.email })) {
+          throw uniqueViolation();
+        }
+        const row = { ...mockUser, ...data, id: `user_${data.clerkUserId}` };
+        rows.push(row);
+        return row;
+      });
+      prisma.user.update.mockImplementation(async ({ where, data }) => {
+        const row = find(where)!;
+        if (data.email && rows.some((other) => other !== row && other.email === data.email)) {
+          throw uniqueViolation();
+        }
+        return Object.assign(row, data);
+      });
+      prisma.user.delete.mockImplementation(async ({ where }) => {
+        const row = find(where);
+        if (!row) throw missingRecord();
+        rows.splice(rows.indexOf(row), 1);
+        return row;
+      });
+      mockGetClerkUser.mockImplementation(async (clerkUserId: string) => {
+        if (clerkUserId === 'clerk_old') throw Object.assign(new Error('gone'), { status: 404 });
+        return {
+          id: clerkUserId,
+          emailAddresses: [{ id: 'email_1', emailAddress: mockUser.email }],
+          primaryEmailAddressId: 'email_1',
+        };
+      });
+    });
+
+    it('should succeed for both when the webhook and the first request arrive together', async () => {
+      const [fromWebhook, fromRequest] = await Promise.all([
+        service.createUser(mockClerkDto),
+        service.findOrCreateUser('clerk_123'),
+      ]);
+
+      expect(fromWebhook.clerkUserId).toBe('clerk_123');
+      expect(fromRequest.clerkUserId).toBe('clerk_123');
+      expect(rows.map((row) => row.clerkUserId)).toEqual(['clerk_123']);
+    });
+
+    it('should free a stale email when another user changes to it', async () => {
+      rows.push({ ...mockUser, clerkUserId: 'clerk_123', email: 'before@example.com' });
+
+      await expect(
+        service.updateUser('clerk_123', { email: mockUser.email })
+      ).resolves.toMatchObject({ clerkUserId: 'clerk_123', email: mockUser.email });
+    });
+
+    it('should refuse to erase a stale account that still has a subscription', async () => {
+      countSubscriptions.mockResolvedValue(1);
+
+      await expect(service.createUser(mockClerkDto)).rejects.toThrow(ConflictException);
+
+      expect(rows.map((row) => row.clerkUserId)).toEqual(['clerk_old']);
+      expect(mockPinoLogger.error).toHaveBeenCalled();
+    });
+  });
+
+  it('should reject a Clerk user that has no email address', async () => {
+    mockGetClerkUser.mockResolvedValue({ id: 'clerk_123', emailAddresses: [] });
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(service.findOrCreateUser('clerk_123')).rejects.toThrow(BadRequestException);
+
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('should keep the avatar Clerk returns during lazy sync', async () => {
+    mockGetClerkUser.mockResolvedValue({
+      id: 'clerk_123',
+      emailAddresses: [{ id: 'email_1', emailAddress: 'john@example.com' }],
+      primaryEmailAddressId: 'email_1',
+      imageUrl: 'https://img.clerk.com/a.png',
+    });
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.create.mockResolvedValue(mockUser);
+
+    await service.findOrCreateUser('clerk_123');
+
+    expect(prisma.user.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ avatarUrl: 'https://img.clerk.com/a.png' }),
+    });
+  });
+
   describe('findOrCreateUser', () => {
     it('should return the matching user when lazy creation loses a P2002 race', async () => {
       const winningUser = { ...mockUser, id: 'user_winner' };
@@ -255,7 +417,6 @@ describe('UserService', () => {
       prisma.user.create.mockRejectedValue(duplicateError);
 
       await expect(service.findOrCreateUser('clerk_123')).rejects.toBe(duplicateError);
-      expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
     });
 
     it('should rethrow unrelated lazy creation errors without another lookup', async () => {

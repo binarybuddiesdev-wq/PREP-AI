@@ -35,7 +35,8 @@ describe('MongoDB user data isolation', () => {
       database.mongo,
       {} as never,
       logger as never,
-      new AuditLogService(database.postgresProvider, logger as never)
+      new AuditLogService(database.postgresProvider, logger as never),
+      database.postgresProvider
     );
     notifications = new NotificationsService(
       database.mongo,
@@ -75,6 +76,12 @@ describe('MongoDB user data isolation', () => {
     }
     await disconnectIsolationTestDatabases(database);
   }, 30_000);
+
+  it('should reject truncating the audit log, even for the table owner', async () => {
+    await expect(postgresAdmin!.$executeRawUnsafe('TRUNCATE TABLE "AuditLog"')).rejects.toThrow(
+      /append-only/
+    );
+  });
 
   it('reads each user’s settings through that user’s Clerk subject', async () => {
     const settingsA = await service.getSettings(users!.userA.clerkUserId);

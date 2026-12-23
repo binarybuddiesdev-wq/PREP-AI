@@ -1,3 +1,7 @@
+\set ON_ERROR_STOP on
+
+BEGIN;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'prepai_auditor') THEN
@@ -166,6 +170,12 @@ CREATE TRIGGER prepai_audit_log_append_only
 BEFORE UPDATE OR DELETE ON public."AuditLog"
 FOR EACH ROW EXECUTE FUNCTION public.prepai_reject_audit_log_mutation();
 
+-- Row triggers do not fire on TRUNCATE, which the table owner could otherwise run.
+DROP TRIGGER IF EXISTS prepai_audit_log_no_truncate ON public."AuditLog";
+CREATE TRIGGER prepai_audit_log_no_truncate
+BEFORE TRUNCATE ON public."AuditLog"
+FOR EACH STATEMENT EXECUTE FUNCTION public.prepai_reject_audit_log_mutation();
+
 CREATE OR REPLACE FUNCTION public.prepai_prune_audit_log()
 RETURNS bigint
 LANGUAGE plpgsql
@@ -204,3 +214,5 @@ $$;
 
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public."AuditLog" FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.prepai_append_audit_log(text, text, text, text, text, text, text, text, jsonb) FROM PUBLIC;
+
+COMMIT;
