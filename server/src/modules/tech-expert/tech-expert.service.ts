@@ -191,10 +191,14 @@ export class TechExpertService {
       // Also reached when the reader leaves early, so the rest of the reservation is returned.
       if (attempts > 0) {
         const reportedTokens = isComplete ? await readTotalTokens(streamUsage) : undefined;
-        // Bytes overstate tokens, so the estimate is capped at one attempt's output.
+        // A cut-off stream may have generated far more than was delivered, so it is charged in
+        // full. For a finished one, bytes overstate tokens and are capped at one attempt's output.
+        const outputTokens = isComplete
+          ? Math.min(answerBytes, MAX_OUTPUT_TOKENS)
+          : MAX_OUTPUT_TOKENS;
         const lastAttempt =
           reportedTokens === undefined
-            ? budget.inputTokens + Math.min(answerBytes, MAX_OUTPUT_TOKENS)
+            ? budget.inputTokens + outputTokens
             : reportedTokens + budget.guardTokens;
         const earlierAttempts = (attempts - 1) * (budget.inputTokens + MAX_OUTPUT_TOKENS);
         await this.settleBudget(budget.reservation, lastAttempt + earlierAttempts);
