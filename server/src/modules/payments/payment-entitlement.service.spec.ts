@@ -44,6 +44,15 @@ describe('PaymentEntitlementService renewal grace', () => {
     expect(mongo.user.update).not.toHaveBeenCalled();
   });
 
+  it('should never grant Premium on the strength of the grace period', async () => {
+    mongo.user.findUnique.mockResolvedValue({ role: 'USER' });
+    periodEnded(1);
+
+    await service.projectUserEntitlement('user_1', undefined, 'sub_1');
+
+    expect(mongo.user.update).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['the grace period has passed', 25, false, 'sub_1'],
     ['cancellation was requested', 1, true, 'sub_1'],

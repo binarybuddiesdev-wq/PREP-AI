@@ -8,6 +8,8 @@ import { runWithUserLock } from './payment-user-lock.js';
 
 interface IEntitlementProjection {
   hasPaid: boolean;
+  // Paid access rests only on the renewal grace: it may be kept, never granted.
+  graceOnly: boolean;
   latestPeriodEnd: string | undefined;
 }
 
@@ -45,22 +47,25 @@ export class PaymentEntitlementService {
       },
     });
     const now = new Date();
-    const hasPaid = subscriptions.some((subscription) =>
-      hasPaidAccess(
-        subscription.status,
-        subscription.currentStart,
-        subscription.currentEnd,
-        now,
-        subscription.cancelAtPeriodEnd,
-        subscription.id === unreachableSubscriptionId
-      )
-    );
+    const isPaid = (withGrace: boolean) =>
+      subscriptions.some((subscription) =>
+        hasPaidAccess(
+          subscription.status,
+          subscription.currentStart,
+          subscription.currentEnd,
+          now,
+          subscription.cancelAtPeriodEnd,
+          withGrace && subscription.id === unreachableSubscriptionId
+        )
+      );
+    const hasPaid = isPaid(true);
+    const graceOnly = hasPaid && !isPaid(false);
     const latestPeriodEnd = subscriptions
       .map(({ currentEnd }) => currentEnd?.toISOString() ?? '')
       .sort()
       .at(-1);
 
-    return { hasPaid, latestPeriodEnd };
+    return { hasPaid, graceOnly, latestPeriodEnd };
   }
 
   private async applyProjection(
@@ -73,6 +78,8 @@ export class PaymentEntitlementService {
       select: { role: true },
     });
     if (!user) throw new Error('Subscription owner profile is not available for role projection');
+
+    if (projection.graceOnly) return;
 
     const nextRole = resolveEntitledRole(user.role, projection.hasPaid);
     if (nextRole === user.role) return;

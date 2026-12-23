@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { isProviderStateUnknown } from './payment-provider-errors.js';
 import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import type { PaymentSubscription } from '@/generated/postgresql-client/index.js';
@@ -160,7 +161,7 @@ export class PaymentSubscriptionService {
         const remote = await this.provider
           .fetchSubscription(subscription.razorpaySubscriptionId)
           .catch((error: unknown) => {
-            throw new ProviderStateUnknownError(error);
+            throw isProviderStateUnknown(error) ? new ProviderStateUnknownError(error) : error;
           });
         assertProviderSubscriptionIdentity(remote, subscription, userId);
 
