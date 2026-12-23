@@ -25,8 +25,9 @@ Reference for the `mastra-ai` skill. The step-by-step to add an agent, a symptom
    - `await agent.generate(prompt, { structuredOutput: { ... } })`.
    - Return `response.object` (or a transformed version of it).
 
-4. **Create the controller** with `ZodValidationPipe` and the
-   `ZodValidationPipe(requestSchema)` decorator.
+4. **Create the controller**, with the pipe on the body parameter:
+   `@Body(new ZodValidationPipe(requestSchema))`, and pass `@CurrentUser('id')`
+   to the service for the token budget.
 
 5. **Register the agent in `mastra.config.ts`:**
    - Import the agent const.

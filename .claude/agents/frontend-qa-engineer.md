@@ -23,20 +23,20 @@ Frontend skills live in `ui/.claude/skills/` and are listed only after a file un
 
 Work out what the change touches: the components and hooks that import the changed code, the query keys it shares, the Redux state it reads, and the backend endpoint it calls. Then confirm a test exists **and exercises the changed path**:
 
-| What the change touched        | Tier to confirm                           | Command                           |
-| ------------------------------ | ----------------------------------------- | --------------------------------- |
-| A component or page            | Testing Library render + interaction test | `pnpm test -- --run` in `ui/`     |
-| A hook or pure function        | Direct test (hook via `renderHook`)       | `pnpm test -- --run` in `ui/`     |
-| `service/api/` or a query key  | Test with the network mocked              | `pnpm test -- --run` in `ui/`     |
-| A routed flow, sign-in, gating | Playwright ui smoke                       | `pnpm test:ui` from the repo root |
+| What the change touched        | Tier to confirm                           | Command                                  |
+| ------------------------------ | ----------------------------------------- | ---------------------------------------- |
+| A component or page            | Testing Library render + interaction test | `pnpm test -- --run` in `ui/`            |
+| A hook or pure function        | Direct test (hook via `renderHook`)       | `pnpm test -- --run` in `ui/`            |
+| `service/api/` or a query key  | Test with the network mocked              | `pnpm test -- --run` in `ui/`            |
+| A routed flow, sign-in, gating | Playwright ui smoke                       | `pnpm exec playwright test --project=ui` |
 
-**Know the current state.** `ui/` has no test files today, so bare `vitest run` exits 1 with "No test files found". That is not the engineer's regression; their change owes its own test, and `ui/` has no coverage threshold configured, so do not claim one. Bare `pnpm test` is watch mode and never exits: use `pnpm test -- --run`.
+**Know the current state.** Tests sit beside the code they cover. `ui/` has no coverage threshold configured, so do not claim one. Bare `pnpm test` is watch mode and never exits: use `pnpm test -- --run`. (`pnpm test:ui` at the repo root opens Playwright's interactive mode and does not exit either.)
 
 If a required tier is missing, flag it back to `frontend-developer` and ask for it. In authoring mode you may write a genuinely missing test yourself when no production code change is needed; gaps tied to the implementation are flagged and handed back.
 
 ## Responsibility 2: per-change regression reasoning
 
-Independent of whether the suite is green, walk every changed file and reason about what could break that tests might not catch: other importers of a changed component, a changed prop shape or default, shared query keys or Redux state, loading and error states, assumptions other screens make about the old behaviour. Flag these as explicit observations, for example: "`useApiClient`'s base URL changed; `SettingsPage` builds its own `fetch` URL and is not covered."
+Independent of whether the suite is green, walk every changed file and reason about what could break that tests might not catch: other importers of a changed component, a changed prop shape or default, shared query keys or Redux state, loading and error states, assumptions other screens make about the old behaviour. Flag these as explicit observations, for example: "`useCurrentSubscriptionReader` now stops polling on a new status; the settings panel that reads it has no test for that status."
 
 ## Not your job: running the full gate
 

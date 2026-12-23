@@ -50,76 +50,31 @@ the `structuredOutput.schema`.
 
 ```ts
 @Controller('tech-expert')
-@UseGuards(ClerkAuthGuard, RolesGuard)
-@Roles('USER')
 export class TechExpertController {
   constructor(private readonly techExpertService: TechExpertService) {}
 
   @Post()
   @HttpCode(200)
-  @UsePipes(new ZodValidationPipe(techExpertRequestSchema))
-  @ApiOperation({ summary: 'Ask a technology question' })
-  public async ask(@Body() body: TechExpertRequestDto): Promise<ITechExpertResponse> {
-    return this.techExpertService.askQuestion(body);
+  public async ask(
+    @CurrentUser('id') userId: string,
+    @Body(new ZodValidationPipe(techExpertRequestSchema)) body: TechExpertRequestDto
+  ): Promise<ITechExpertResponse> {
+    return this.techExpertService.askQuestion(userId, body);
   }
 }
 ```
 
-- Uses `ZodValidationPipe` with the Zod schema (not class-validator pipe)
-- Returns the interface type (`ITechExpertResponse`)
-- Guards and roles applied at controller level
-- Module wiring: `@Module({ controllers: [TechExpertController], providers: [TechExpertService] })`
+- The Zod pipe goes on the parameter. A method-level pipe also runs on
+  `@CurrentUser('id')` and rejects every signed-in request; ESLint bans it.
+- Routes are closed by the global guard. The user id is what the budget is
+  reserved against.
+- Cover the route over HTTP (`tech-expert.http.spec.ts`): a signed-in success
+  and a malformed body. Calling the method directly runs no pipe or guard.
 
 ## The testing pattern for Mastra-powered services
 
-Mock the mastra config module using `vi.mock` at the top level:
-
-```ts
-import { Test, TestingModule } from '@nestjs/testing';
-import { vi } from 'vitest';
-import { TechExpertService } from './tech-expert.service.js';
-
-const mockGenerate = vi.fn();
-vi.mock('../../mastra/mastra.config.js', () => ({
-  mastra: {
-    getAgent: () => ({
-      generate: mockGenerate,
-    }),
-  },
-}));
-
-describe('TechExpertService', () => {
-  let service: TechExpertService;
-
-  beforeEach(async () => {
-    mockGenerate.mockResolvedValue({
-      object: { topic: 'Arrays' },
-      text: '{"topic":"Arrays"}',
-    });
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [TechExpertService],
-    }).compile();
-    service = module.get(TechExpertService);
-  });
-
-  it('returns structured answer', async () => {
-    const result = await service.askQuestion({ question: 'What are arrays?' });
-    expect(result.data).toEqual({ topic: 'Arrays' });
-    expect(mockGenerate).toHaveBeenCalled();
-  });
-});
-```
-
-The mock `generate` must return an object with both `.object`
-and `.text`:
-
-```ts
-mockGenerate.mockResolvedValue({
-  object: {/* parsed structured data */},
-  text: JSON.stringify({/* same data */}),
-});
-```
-
-`response.object` gives you the parsed structured data.
-`response.text` gives the raw string. The service typically
-returns `response.object`.
+Mock `mastra.config.js` with `vi.mock` at the top level, and give the service
+fakes for metrics, Redis and the token budget. `tech-expert.service.spec.ts` is
+the example to copy: it covers the 429 before any model call, the output cap,
+settlement never above the reservation, and a 503 that does not repeat the
+provider's message.

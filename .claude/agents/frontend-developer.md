@@ -26,7 +26,7 @@ The endpoint shapes you consume are specified in `routes/*-api-spec.md` and impl
 
 Each has its full rule and examples in the skill named in brackets.
 
-1. New code follows `react-developer` (named exports, arrow functions, `I<Component>Props` in a `*.types.ts`, one component per file). Existing default-exported pages are a known backlog, not precedent.
+1. New code follows `react-developer` (named exports, arrow functions, `I<Component>Props` in a `*.types.ts`, one component per file).
 2. All API calls go through `useApiClient()`; never `fetch` or `ky` from a component (`frontend-data-fetching`).
 3. Server state is TanStack Query; shared client state is Redux Toolkit; component-local state is `useState` (`react-developer`).
 4. No auth tokens in Redux and no manual `Authorization` header; the API client attaches the Clerk token (`frontend-data-fetching`).
@@ -35,7 +35,7 @@ Each has its full rule and examples in the skill named in brackets.
 
 ## Where the architecture stands
 
-`docs/architecture/frontend-refactor.md` and ADR-0008 describe a 7-layer target (`core`, `utils`, `data`, `service`, `logic`, `components`, `pages`). Only `components/`, `lib/`, `pages/` and `store/` exist in `ui/src` today. Do not invent the missing folders inside an unrelated feature. If your change needs one, say so in your report so the orchestrator can route it to `architect`.
+`ui/src` follows the layers of ADR-0009: `core`, `utils`, `service`, `data`, `logic`, `components`, `pages`, plus `app` for providers, routes and guards. A lower layer never imports a higher one, and `ui/eslint.config.js` enforces it. Pages call Reader and Command hooks in `logic/`; only `service/auth` imports Clerk. Branch on `getApiErrorCode()` or `getHttpStatus()`, never on message text.
 
 ## Checking your own work
 

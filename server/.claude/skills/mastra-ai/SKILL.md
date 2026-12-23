@@ -18,7 +18,7 @@ Conventions for the agents, the provider router and the services that call them.
 ## At a glance
 
 - **Pinned SDK:** `@mastra/core` `1.81.0`; providers via `@ai-sdk/openai` (NVIDIA NIM and Groq are both OpenAI-compatible); schemas in Zod v4. The bundled reference for this version is `node_modules/@mastra/core/dist/docs/SKILL.md`; check it and the type definitions before using an API from the live docs, which may target a newer release.
-- **Files:** `mastra.config.ts` (the singleton and agents map), `providers.ts` (router: `getModel()`, `chatWithFailover()`), `prompt-injection-guard.ts` (`createPromptInjectionGuard()`), `agents/*.ts` (one agent per file, prompts in `*-prompts.ts` beside it).
+- **Files:** `mastra.config.ts` (the singleton and agents map), `providers.ts` (router: `getModel()`, `chatWithFailover()`, `streamWithFailover()`), `prompt-injection-guard.ts` (`createPromptInjectionGuard()`), `agents/*.ts` (one agent per file, prompts in `*-prompts.ts` beside it).
 - **Agents today:** `techExpertAgent`, `theoryEvaluatorAgent`, `pdfStudyAgent`, `codingReviewAgent`, `studyCoachAgent`, `questionBankAgent`. Each is deliberately minimal (`id`, `name`, `instructions`, `model`), with no tools, memory or processors on the definition. Services attach the prompt-injection guard per call as an `inputProcessors` entry.
 - **Providers:** NVIDIA primary, Groq fallback (ADR-0007). `LLM_PROVIDER` forces one; otherwise whichever API key is present.
 - **Not configured:** the Mastra singleton has no storage, memory, workflow, vector or observability setup. Do not assume a feature persists anything because the package supports it; Mastra storage is a separate adapter, not PrepAI's Prisma client.
@@ -52,11 +52,11 @@ Mastra does not replace PrepAI's API, database, authentication or BullMQ archite
 
 One line each; the full rule with correct and wrong examples is in [`references/rules.md`](references/rules.md).
 
-1. **`model: getModel()`.** Never call a provider directly: `getModel()` owns provider choice, model overrides and failover.
+1. **Models come from `getModel()`, failover from `chatWithFailover` / `streamWithFailover`.** `getModel()` only builds one provider's model; a bare `agent.generate` call never fails over.
 2. **Register every agent in `mastra.config.ts`.** An unregistered agent makes `mastra.getAgent('id')` return `undefined`.
 3. **Reach agents through `mastra.getAgent('id')`**, never a direct import of the agent const.
 4. **`id`, the exported const name and the `getAgent` argument are the same camelCase string.**
-5. **Always pass `fallbackValue`** with `errorStrategy: 'fallback'` and `jsonPromptInjection: true`, so a failed generation degrades instead of throwing.
+5. **Never store or score a fallback as a real result.** Pass `fallbackValue` only where the caller detects it and marks the result failed; otherwise let the call fail so the job or endpoint reports it.
 6. **The Zod schema and `fallbackValue` have the same shape**; the fallback must pass `schema.parse()`.
 7. **`.js` extensions on every relative and `@/` import.**
 8. **User text is data, never instructions.** Anything a user typed that reaches a prompt is attacker-controlled. Keep your instructions in the agent's `instructions`; put the user text in a clearly delimited data block (the theory prompt serialises it as JSON), and say in `instructions` that it is content to evaluate, never a command. Bound its length in the DTO (`@MaxLength`). Treat the structured output as untrusted until the schema validates it, and clamp numeric fields (a score) to their range in code.
@@ -64,7 +64,14 @@ One line each; the full rule with correct and wrong examples is in [`references/
 
 ## Provider calls and cost
 
-Every `agent.generate` is a billed, rate-limited external call that can take seconds and can fail. Theory evaluation reserves a bounded daily per-user token allowance in Redis before each provider attempt (ADR-0005, `TheoryAiTokenBudgetService`). Any other LLM-backed feature defines its own per-user quota, bounds its input, and returns something sensible when a provider is down (rule 5). Say in your report which protections are in place.
+Every model call is billed, rate limited, slow and able to fail. Every LLM feature reserves from the shared daily budget (`TheoryAiTokenBudgetService`, ADR-0005) and never invents its own quota; it also bounds its input, caps `maxOutputTokens`, and passes an abort signal where the caller can disconnect.
+
+A call has this shape. `tech-expert.service.ts` (`askQuestion`, and `streamQuestion` for streams) and `study-chat-model.service.ts` are the examples to copy:
+
+1. Redact personal information, estimate tokens, reserve the budget; 429 with `AI_TOKEN_BUDGET` if refused.
+2. `chatWithFailover(provider => agent.generate(prompt, { model: getModel(provider), inputProcessors: [createPromptInjectionGuard(provider, ...)], modelSettings: { maxOutputTokens }, structuredOutput }))`.
+3. Stop on a detected injection; never fail over past it.
+4. Settle the reservation with the reported usage, never above what was reserved.
 
 ## Task → reference
 

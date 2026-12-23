@@ -4,18 +4,21 @@ Reference for the `mastra-ai` skill. The seven non-negotiable rules with correct
 
 ## The non-negotiable rules
 
-### 1. Use `getModel()` — never call a provider directly
+### 1. Models from `getModel()`, failover from the router functions
 
 ```ts
-// CORRECT
-model: getModel(),
+// CORRECT: in a service, so a failed provider is retried on the other one
+await chatWithFailover((provider) => agent.generate(prompt, { model: getModel(provider) }));
 
-// WRONG
-model: nvidiaProvider.chat('meta/llama-3.1-8b-instruct'),
+// WRONG: no failover, however the agent was defined
+await agent.generate(prompt);
+
+// WRONG: bypasses provider choice and model overrides
+model: nvidiaProvider.chat('some-model'),
 ```
 
-`getModel()` handles provider selection, model name overrides,
-and failover. Calling a provider directly bypasses all of that.
+`getModel()` builds one provider's model. Only `chatWithFailover` and
+`streamWithFailover` try the second provider.
 
 ### 2. Every agent is registered in `mastra.config.ts`
 
@@ -68,48 +71,18 @@ agents: { techExpertAgent },  // ← must match
 All three must agree. If any one is different, `getAgent` fails
 silently or throws.
 
-### 5. Always provide `fallbackValue` for structured output
+### 5. A fallback is never a result
 
-```ts
-// CORRECT
-const response = await agent.generate(prompt, {
-  structuredOutput: {
-    schema: someSchema,
-    jsonPromptInjection: true,
-    errorStrategy: 'fallback',
-    fallbackValue: { topic: 'unknown', summary: '', keyPoints: [] },
-  },
-});
+`errorStrategy: 'fallback'` hides the failure. Use it only when the caller
+recognises the fallback and reports a failure (theory evaluation does). A
+generated question or a score that silently came from a fallback is a defect:
+without a fallback the error reaches the job or the endpoint, which reports it.
 
-// WRONG — no fallbackValue; if structured output fails, the
-// request crashes instead of returning a graceful fallback
-const response = await agent.generate(prompt, {
-  structuredOutput: { schema: someSchema, jsonPromptInjection: true },
-});
-```
+### 6. The Zod schema and any fallback have the same shape
 
-The `fallbackValue` must match the shape of the Zod schema so
-that `response.object` is always a valid object.
-
-### 6. The Zod schema must match the fallback value shape
-
-```ts
-// CORRECT — schema and fallbackValue have the same shape
-const techAnswerSchema = z.object({
-  topic: z.string(),
-  summary: z.string(),
-  keyPoints: z.array(z.string()),
-});
-const fallbackValue = { topic: 'unknown', summary: '', keyPoints: [] };
-
-// WRONG — mismatch causes runtime validation errors
-const techAnswerSchema = z.object({ topic: z.string() });
-const fallbackValue = { topic: 'unknown', summary: '' }; // extra field
-```
-
-The `fallbackValue` is used as-is when structured output fails,
-but it must still pass `schema.parse()` for the response to be
-valid.
+The fallback is used as it is, so it must pass `schema.parse()`. A plain
+`z.object` drops unknown keys rather than rejecting them, so an extra field is
+silently lost, not reported.
 
 ### 7. Use `.js` extensions in all imports
 
@@ -125,4 +98,4 @@ import { mastra } from '../../mastra/mastra.config';
 import { ApiTags } from '@/common';
 ```
 
-ESM / NodeNext — both relative imports (`./`, `../`) AND path alias imports (`@/...`) SHOULD include the `.js` extension.
+ESM / NodeNext — both relative imports (`./`, `../`) AND path alias imports (`@/...`) must include the `.js` extension.
