@@ -64,7 +64,7 @@ One line each; the full rule with correct and wrong examples is in [`references/
 
 ## Provider calls and cost
 
-Every model call is billed, rate limited, slow and able to fail. Every LLM feature reserves from the shared daily budget (`TheoryAiTokenBudgetService`, ADR-0005) and never invents its own quota; it also bounds its input, caps `maxOutputTokens`, and passes an abort signal where the caller can disconnect.
+Every model call is billed, rate limited, slow and able to fail. Every user-triggered LLM feature reserves from the shared daily budget (`TheoryAiTokenBudgetService`, ADR-0005) and never invents its own quota (question-bank replenishment belongs to no user and has its own daily batch limit); it also bounds its input, caps `maxOutputTokens`, and passes an abort signal where the caller can disconnect.
 
 A call has this shape. `tech-expert.service.ts` (`askQuestion`, and `streamQuestion` for streams) and `study-chat-model.service.ts` are the examples to copy:
 

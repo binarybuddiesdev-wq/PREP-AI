@@ -39,14 +39,15 @@ filter.
 `PdfSource` and `PdfChunk` hold uploads. A source is removed by moving `status`
 through `deleting` to `deleted` and setting `deletedAt`; every read filters on
 them. Sessions and answers may be hard deleted, a document the user uploaded may
-not.
+not. The one exception is account erasure, which removes everything the user
+owns. `PdfSource` is a MongoDB model; only `PdfChunk` is in Postgres.
 
 ```ts
 // CORRECT
-transaction.pdfSource.findMany({ where: { userId, status: 'ready', deletedAt: null } });
+this.prisma.pdfSource.findMany({ where: { userId, status: 'ready', deletedAt: null } });
 
 // WRONG: returns deleted documents
-transaction.pdfSource.findMany({ where: { userId } });
+this.prisma.pdfSource.findMany({ where: { userId } });
 ```
 
 ### 4. Index every column you filter or sort on
