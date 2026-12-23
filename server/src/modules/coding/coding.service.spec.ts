@@ -131,6 +131,7 @@ describe('coding services', () => {
       findFirst: vi.fn().mockResolvedValue(null),
       findUnique: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findMany: vi.fn().mockResolvedValue([]),
     };
     const transaction = vi.fn(async (callback: (tx: unknown) => unknown) =>
       callback({ codingSession, codingAnswer, codingExecution, $queryRaw: rawQuery })
@@ -957,7 +958,7 @@ describe('coding services', () => {
         expect.any(String)
       );
       expect(redis.reserveQuota).toHaveBeenCalledWith(`coding-execution:${userId}`, 10, 60);
-      expect(pg().$transaction).toHaveBeenCalledTimes(3);
+      expect(pg().$transaction).toHaveBeenCalledTimes(4);
       expect(jobs.enqueue).toHaveBeenCalledWith(
         JOB_QUEUE_NAMES.CODING_EXECUTION,
         expect.objectContaining({
@@ -972,6 +973,38 @@ describe('coding services', () => {
         'execute'
       );
       expect(redis.finalizeUniqueQuota).not.toHaveBeenCalled();
+    });
+
+    it('accepts a new submission after the runner of the last one was lost', async () => {
+      (pg().codingExecution.findMany as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+        {
+          id: 'lost_execution',
+          quotaKey: 'quota',
+          quotaItemKey: 'item',
+          quotaTtlSeconds: 60,
+          quotaReservationToken: 'lost_execution',
+        },
+      ]);
+      // The problem stays reserved until the lost execution's reservation is released.
+      let isHeld = true;
+      redis.finalizeUniqueQuota.mockImplementationOnce(async () => {
+        isHeld = false;
+      });
+      redis.reserveUniqueQuota.mockImplementationOnce(async () => ({
+        status: isHeld ? 'in_progress' : 'reserved',
+        count: 1,
+      }));
+
+      await expect(
+        executions.submitSolution(sessionId, userId, dto, 'request_002')
+      ).resolves.toMatchObject({ operation: 'submit' });
+      expect(redis.finalizeUniqueQuota).toHaveBeenCalledWith(
+        'quota',
+        'item',
+        'release',
+        60,
+        'lost_execution'
+      );
     });
 
     it('uses the local test solve quota only for an explicitly test-mode submission', async () => {

@@ -36,6 +36,7 @@ import type { PrismaClient as PostgresPrismaClient } from '../../generated/postg
 import { Prisma } from '../../generated/postgresql-client/index.js';
 import { ExecuteCodingDto } from './dto/index.js';
 import { requireCodingDatabase, toCodingDatabaseError } from './coding-database.js';
+import { failLostSubmissions } from './coding-lost-submissions.js';
 
 const CODING_EXECUTION_RATE_LIMIT = 10;
 const CODING_EXECUTION_RATE_WINDOW_SECONDS = 60;
@@ -85,6 +86,7 @@ export class CodingExecutionRequestService {
     const quotaKey = codingSolvedQuotaKey(userId, getUtcDay(), localTestMode);
     const itemKey = codingSolvedItemKey(userId, dto.problemId, localTestMode);
     const ttlSeconds = getSecondsUntilUtcMidnight();
+    await this.releaseLostSubmissions(userId, dto.problemId);
     let reservation;
     try {
       reservation = await this.redis.reserveUniqueQuota(
@@ -382,6 +384,20 @@ export class CodingExecutionRequestService {
 
   private databaseError(error: unknown) {
     return toCodingDatabaseError(this.logger, error);
+  }
+
+  // Otherwise a submission whose runner died blocks the problem until midnight.
+  private async releaseLostSubmissions(userId: string, problemId: string) {
+    const lost = await failLostSubmissions({ postgres: this.postgres, userId, problemId });
+    for (const reservation of lost) {
+      this.logger.warn({ userId, problemId }, 'Released the reservation of a lost submission');
+      await this.releaseReservation(
+        reservation.quotaKey,
+        reservation.itemKey,
+        reservation.ttlSeconds,
+        reservation.reservationToken
+      );
+    }
   }
 
   private async releaseReservation(
