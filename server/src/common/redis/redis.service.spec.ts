@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Redis } from 'ioredis';
 import { RedisService } from './redis.service.js';
 import { JOB_QUEUE_NAMES } from '../jobs/job-queue.constants.js';
 
@@ -491,5 +492,11 @@ describe('RedisService unique quota reservations', () => {
 
     await expect(started).resolves.toBeUndefined();
     vi.useRealTimers();
+  });
+
+  it('should give up on a command a stalled Redis never answers', () => {
+    expect(vi.mocked(Redis)).toHaveBeenCalledWith(
+      expect.objectContaining({ commandTimeout: 2_000 })
+    );
   });
 });

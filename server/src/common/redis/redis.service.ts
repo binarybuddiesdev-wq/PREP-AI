@@ -148,6 +148,7 @@ export interface IRedisMemoryStats {
 }
 
 const CONNECT_TIMEOUT_MS = 3_000;
+const COMMAND_TIMEOUT_MS = 2_000;
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
@@ -164,6 +165,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
+      // A stalled connection must fail a request, or an account deletion, not hang it.
+      commandTimeout: COMMAND_TIMEOUT_MS,
     });
     this.client.on('ready', this.handleReady);
     this.client.on('error', this.handleError);
