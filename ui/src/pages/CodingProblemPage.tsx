@@ -14,6 +14,7 @@ import { ROUTES } from '@/core';
 import {
   getHttpStatus,
   getCodingReviewRequestError,
+  useCodeDrafts,
   useCodingExecutionCommand,
   useCodingExecutionReader,
   useCodingProblemReader,
@@ -104,7 +105,7 @@ const starterCode = (problem: ICodingProblem, language: CodingLanguage) => {
 const CodingProblemWorkspacePage = (props: { problem: ICodingProblem; onBack: () => void }) => {
   const { problem, onBack } = props;
   const [language, setLanguage] = useState<CodingLanguage>('javascript');
-  const [codeByLanguage, setCodeByLanguage] = useState<Partial<Record<CodingLanguage, string>>>({});
+  const { drafts, setDraft } = useCodeDrafts(problem.id);
   const [outputTab, setOutputTab] = useState<CodingOutputTab>('output');
   const [isProblemCollapsed, setProblemCollapsed] = useState(false);
   const [isFullscreen, setFullscreen] = useState(false);
@@ -126,7 +127,7 @@ const CodingProblemWorkspacePage = (props: { problem: ICodingProblem; onBack: ()
   const reviewCommand = useCodingReviewCommand();
   const executionQuery = useCodingExecutionReader(sessionId, executionId);
   const statsQuery = useCodingStatsReader();
-  const code = codeByLanguage[language] ?? starterCode(problem, language);
+  const code = drafts[language] ?? starterCode(problem, language);
   const statsErrorMessage = codingStatsErrorMessage(statsQuery.isError, statsQuery.error);
 
   const executeAttempt = async (attempt: ICodingExecutionAttempt) => {
@@ -233,15 +234,8 @@ const CodingProblemWorkspacePage = (props: { problem: ICodingProblem; onBack: ()
         reviewActionError={reviewActionError}
         onBack={onBack}
         onLanguageChange={setLanguage}
-        onCodeChange={(nextCode) =>
-          setCodeByLanguage((current) => ({ ...current, [language]: nextCode }))
-        }
-        onResetCode={() =>
-          setCodeByLanguage((current) => ({
-            ...current,
-            [language]: starterCode(problem, language),
-          }))
-        }
+        onCodeChange={(nextCode) => setDraft(language, nextCode)}
+        onResetCode={() => setDraft(language, undefined)}
         onOutputTabChange={setOutputTab}
         onToggleProblem={() => setProblemCollapsed((current) => !current)}
         onToggleFullscreen={() => setFullscreen((current) => !current)}

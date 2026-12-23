@@ -34,6 +34,10 @@ vi.mock('@/logic', async (importOriginal) => ({
   },
 }));
 
+vi.mock('@/logic/auth', () => ({
+  useSessionReader: () => ({ isLoaded: true, isSignedIn: true, user: { id: 'user_1' } }),
+}));
+
 vi.mock('@/components/coding/CodingEditor', () => ({
   CodingEditor: (props: { language: string; value: string; onChange: (value: string) => void }) => {
     const [value, setValue] = useState(props.value);
@@ -89,6 +93,8 @@ const renderCodingRoutes = (initialPath: string) =>
 
 describe('coding pages', () => {
   beforeEach(() => {
+    // Drafts persist across mounts, so each test starts without one.
+    window.localStorage.clear();
     vi.clearAllMocks();
     queries.list.mockReturnValue({
       data: [summary],
