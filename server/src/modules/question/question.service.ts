@@ -89,7 +89,7 @@ export class QuestionService {
     return newQuestion;
   }
 
-  async getQuestions(dto: GetQuestionsDto) {
+  async getQuestions(dto: GetQuestionsDto, includeReference = false) {
     const { topicId, difficulty } = dto;
 
     const validDifficulties = ['Junior', 'Mid', 'Senior'];
@@ -117,7 +117,7 @@ export class QuestionService {
         question: true,
         topicId: true,
         difficulty: true,
-        referenceAnswer: true,
+        referenceAnswer: includeReference,
       },
     });
 
@@ -126,13 +126,15 @@ export class QuestionService {
     return questions;
   }
 
-  async getQuestionById(id: string) {
+  async getQuestionById(id: string, includeReference = false) {
     const question = await this.prisma.question.findUnique({ where: { id } });
     if (!question) {
       throw new NotFoundException(QUESTION_NOT_FOUND);
     }
     this.logger.info({ questionId: question.id }, QUESTION_FETCHED_LOG);
-    return question;
+    if (includeReference) return question;
+    const { referenceAnswer: _referenceAnswer, ...publicQuestion } = question;
+    return publicQuestion;
   }
 
   async updateQuestion(id: string, dto: UpdateQuestionDto) {

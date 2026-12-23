@@ -8,6 +8,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { toPublicSession } from './theory-responses.js';
 import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -132,7 +133,7 @@ export class TheoryService {
         this.toSessionFingerprintFields(existing),
         requestedFingerprintFields
       );
-      return existing;
+      return toPublicSession(existing);
     };
 
     const existingSession = await findExistingSession();
@@ -228,7 +229,7 @@ export class TheoryService {
       });
     }
 
-    return session;
+    return toPublicSession(session);
   }
 
   private async reserveDailySessionQuota(quotaKey: string, dailyLimit: number): Promise<boolean> {
@@ -457,7 +458,7 @@ export class TheoryService {
     });
 
     this.logger.info({ sessionId, avgScore: updated.avgScore }, 'Session completed');
-    return updated;
+    return toPublicSession(updated);
   }
 
   async getSessionDetail(sessionId: string, userId: string) {
@@ -469,7 +470,7 @@ export class TheoryService {
         include: { answers: true },
       });
       if (!session) throw new NotFoundException(THEORY_SESSION_NOT_FOUND);
-      return session;
+      return toPublicSession(session);
     });
   }
 }

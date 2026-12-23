@@ -124,9 +124,9 @@ describe('QuestionController', () => {
       const dto = { topicId: 'topic_001', difficulty: 'Junior' };
       service.getQuestions.mockResolvedValue([mockQuestion]);
 
-      const result = await controller.getQuestions(dto);
+      const result = await controller.getQuestions(dto, 'USER');
 
-      expect(service.getQuestions).toHaveBeenCalledWith(dto);
+      expect(service.getQuestions).toHaveBeenCalledWith(dto, false);
       expect(result).toEqual({
         message: GET_QUESTIONS_SUCCESS,
         data: [mockQuestion],
@@ -138,9 +138,9 @@ describe('QuestionController', () => {
     it('should return question by id with formatted response', async () => {
       service.getQuestionById.mockResolvedValue(mockQuestion);
 
-      const result = await controller.getQuestionById('q_001');
+      const result = await controller.getQuestionById('q_001', 'USER');
 
-      expect(service.getQuestionById).toHaveBeenCalledWith('q_001');
+      expect(service.getQuestionById).toHaveBeenCalledWith('q_001', false);
       expect(result).toEqual({
         message: GET_QUESTION_SUCCESS,
         data: mockQuestion,

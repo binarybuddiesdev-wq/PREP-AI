@@ -6,6 +6,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { toPublicPdfQuestion } from './theory-responses.js';
 import { ERROR_CODES } from '@/common/constants/error-codes.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
@@ -75,7 +76,9 @@ export class TheoryQuestionsService {
     if (session.pdfGenerationStatus === 'failed') {
       throw new ServiceUnavailableException(this.describePdfGenerationFailure(session));
     }
-    return Array.isArray(session.pdfQuestions) ? session.pdfQuestions.slice(0, limit) : [];
+    return Array.isArray(session.pdfQuestions)
+      ? session.pdfQuestions.slice(0, limit).map(toPublicPdfQuestion)
+      : [];
   }
 
   private describePdfGenerationFailure(session: TheorySession): string {

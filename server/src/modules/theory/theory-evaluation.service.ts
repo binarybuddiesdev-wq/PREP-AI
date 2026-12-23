@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { findPdfReferenceAnswer } from './theory-responses.js';
 import { randomUUID } from 'node:crypto';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { z } from 'zod';
@@ -67,7 +68,7 @@ export class TheoryEvaluationService {
     const answer = await this.withWorkerAnswer(answerId, (transaction) =>
       transaction.theoryAnswer.findUnique({
         where: { id: answerId },
-        include: { session: { select: { userId: true } } },
+        include: { session: { select: { userId: true, mode: true, pdfQuestions: true } } },
       })
     );
     if (!answer) throw new NotFoundException('Theory answer not found');
@@ -84,7 +85,11 @@ export class TheoryEvaluationService {
     const prompt = currentTheoryEvaluatorPrompt.buildPrompt({
       question: answer.questionText,
       answer: answer.userAnswer,
-      referenceAnswer: await this.loadReferenceAnswer(answerId, answer.questionId),
+      // PDF question ids are not in the question bank; their answers live on the session.
+      referenceAnswer:
+        answer.session.mode === 'pdf'
+          ? findPdfReferenceAnswer(answer.session.pdfQuestions, answer.questionId ?? '')
+          : await this.loadReferenceAnswer(answerId, answer.questionId),
     });
     const estimatedTokens = estimateTheoryEvaluationTokenReservation(
       prompt,

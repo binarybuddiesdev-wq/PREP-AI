@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { toPublicSession } from './theory-responses.js';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
 import { GetSessionHistoryDto, GetScoreTrendDto } from './dto/index.js';
@@ -49,7 +50,7 @@ export class TheoryInsightsService {
     );
 
     this.logger.info({ userId, page, limit, total }, 'Session history fetched');
-    return { sessions, total, page, limit };
+    return { sessions: sessions.map(toPublicSession), total, page, limit };
   }
 
   async getWeakAreas(userId: string) {

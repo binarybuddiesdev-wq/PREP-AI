@@ -283,7 +283,7 @@ describe('QuestionService', () => {
       prisma.topic.findUnique.mockResolvedValue(mockTopic);
       prisma.question.findMany.mockResolvedValue([mockQuestion]);
 
-      const result = await service.getQuestions(dto);
+      const result = await service.getQuestions(dto, true);
 
       expect(prisma.topic.findUnique).toHaveBeenCalledWith({ where: { id: 'topic_001' } });
       expect(prisma.question.findMany).toHaveBeenCalledWith({
@@ -319,10 +319,18 @@ describe('QuestionService', () => {
     it('should return question if found', async () => {
       prisma.question.findUnique.mockResolvedValue(mockQuestion);
 
-      const result = await service.getQuestionById('q_001');
+      const result = await service.getQuestionById('q_001', true);
 
       expect(prisma.question.findUnique).toHaveBeenCalledWith({ where: { id: 'q_001' } });
       expect(result).toEqual(mockQuestion);
+    });
+
+    it('should not give a learner the expected answer', async () => {
+      prisma.question.findUnique.mockResolvedValue({ ...mockQuestion, referenceAnswer: 'secret' });
+
+      const result = await service.getQuestionById('q_001');
+
+      expect(result).not.toHaveProperty('referenceAnswer');
     });
 
     it('should throw NotFoundException if question not found', async () => {

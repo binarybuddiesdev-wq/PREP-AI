@@ -65,8 +65,8 @@ export class QuestionController {
   @HttpCode(200)
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_GET_ALL })
   @ApiResponse(GetAllQuestionsResponse)
-  async getQuestions(@Query() dto: GetQuestionsDto) {
-    const data = await this.questionService.getQuestions(dto);
+  async getQuestions(@Query() dto: GetQuestionsDto, @CurrentUser('role') role: string) {
+    const data = await this.questionService.getQuestions(dto, role === 'ADMIN');
     return { message: GET_QUESTIONS_SUCCESS, data };
   }
 
@@ -75,8 +75,8 @@ export class QuestionController {
   @ApiOperation({ summary: ApiOperationEnum.QUESTION_GET_BY_ID })
   @ApiParam({ name: 'id', description: 'Question ID' })
   @ApiResponse(GetQuestionByIdResponse)
-  async getQuestionById(@Param('id') id: string) {
-    const data = await this.questionService.getQuestionById(id);
+  async getQuestionById(@Param('id') id: string, @CurrentUser('role') role: string) {
+    const data = await this.questionService.getQuestionById(id, role === 'ADMIN');
     return { message: GET_QUESTION_SUCCESS, data };
   }
 
