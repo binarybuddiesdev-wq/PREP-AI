@@ -1271,6 +1271,7 @@ describe('TheoryService', () => {
       expect(result.limit).toBe(20);
       expect(postgres.client_.theorySession.findMany).toHaveBeenCalledWith({
         where: { userId: 'user_001' },
+        omit: { pdfQuestions: true },
         orderBy: { createdAt: 'desc' },
         skip: 0,
         take: 20,

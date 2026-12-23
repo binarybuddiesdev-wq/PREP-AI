@@ -41,6 +41,8 @@ export class TheoryInsightsService {
       Promise.all([
         transaction.theorySession.findMany({
           where: { userId },
+          // Large, and never part of a response.
+          omit: { pdfQuestions: true },
           orderBy: { createdAt: 'desc' },
           skip,
           take: limit,

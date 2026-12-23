@@ -31,7 +31,7 @@ export const questionDataSchema = {
     question: { type: 'string' },
     topicId: { type: 'string' },
     difficulty: { type: 'string' },
-    referenceAnswer: { type: 'string', nullable: true },
+    referenceAnswer: { type: 'string', nullable: true, description: 'Returned to admins only' },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
   },

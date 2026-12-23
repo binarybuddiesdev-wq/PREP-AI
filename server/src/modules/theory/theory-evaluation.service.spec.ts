@@ -695,4 +695,43 @@ describe('TheoryEvaluationService', () => {
       );
     });
   });
+
+  it('grades a PDF answer against the stored guide without reading the question bank', async () => {
+    const answer = {
+      id: 'answer_pdf',
+      questionId: 'pdf-question-1',
+      session: {
+        userId: 'user_001',
+        mode: 'pdf',
+        pdfQuestions: [{ id: 'pdf-question-1', referenceAnswer: 'Stored from the document' }],
+      },
+      status: 'queued',
+      questionText: 'Why?',
+      userAnswer: 'Because',
+    };
+    const postgres = {
+      client_: {
+        theoryAnswer: {
+          findUnique: vi.fn().mockResolvedValue(answer),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+      },
+    };
+    mockGenerate.mockResolvedValue({
+      object: { score: 7, feedback: 'ok', strengths: [], gaps: [], missingConcepts: [] },
+      text: '{}',
+      usage: Promise.resolve({ totalTokens: 10 }),
+    });
+    // The question bank has no `question` delegate here: reading it would fail the test.
+    const service = createService(postgres, { info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+    vi.stubEnv('LLM_PROVIDER', 'nvidia');
+    vi.stubEnv('NVIDIA_API_KEY', 'test-key');
+
+    await service.evaluate('answer_pdf');
+
+    const prompt = String(mockGenerate.mock.calls.at(-1)?.[0]);
+    expect(prompt).toContain('"document_guide":"Stored from the document"');
+    expect(prompt).not.toContain('reference_answer');
+    vi.unstubAllEnvs();
+  });
 });

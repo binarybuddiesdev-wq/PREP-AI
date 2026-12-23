@@ -124,4 +124,16 @@ describe('ending access for a full refund', () => {
 
     expect(provider.cancelSubscription).not.toHaveBeenCalled();
   });
+
+  it('should still record the end when a retry finds the provider already cancelled', async () => {
+    provider.fetchSubscription.mockResolvedValue({
+      ...providerPeriod(10, 0.001),
+      status: 'cancelled',
+    });
+    provider.cancelSubscription.mockRejectedValue(new Error('already cancelled'));
+
+    await refund();
+
+    expect(tx.paymentSubscription.update).toHaveBeenCalled();
+  });
 });

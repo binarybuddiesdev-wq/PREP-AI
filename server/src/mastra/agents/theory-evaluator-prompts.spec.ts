@@ -20,7 +20,7 @@ describe('theory evaluator prompt registry', () => {
     const question = 'How should I contact learner@example.com?';
     const answer = 'Call me at +1 415 555 2671.';
 
-    expect(THEORY_EVALUATOR_PROMPT_VERSION).toBe('theory-evaluator-v4');
+    expect(THEORY_EVALUATOR_PROMPT_VERSION).toBe('theory-evaluator-v5');
     expect(currentTheoryEvaluatorPrompt.buildPrompt({ question, answer })).toContain(
       '[REDACTED_EMAIL]'
     );
@@ -55,6 +55,22 @@ describe('theory evaluator prompt registry', () => {
     ).not.toContain('reference_answer');
     expect(currentTheoryEvaluatorPrompt.instructions).toContain('trusted expert answer');
     expect(currentTheoryEvaluatorPrompt.instructions).toContain('missingConcepts');
+  });
+
+  it('does not call an answer drawn from an uploaded document trusted', () => {
+    const prompt = currentTheoryEvaluatorPrompt.buildPrompt({
+      question: 'Q',
+      answer: 'A',
+      referenceAnswer: 'Mail learner@example.com',
+      referenceSource: 'document',
+    });
+
+    expect(prompt).toContain('"document_guide"');
+    expect(prompt).not.toContain('reference_answer');
+    expect(prompt).not.toContain('learner@example.com');
+    expect(currentTheoryEvaluatorPrompt.instructions).toContain(
+      'document_guide, it was generated from a file the candidate uploaded'
+    );
   });
 
   it('rejects unknown prompt versions instead of silently falling back', () => {

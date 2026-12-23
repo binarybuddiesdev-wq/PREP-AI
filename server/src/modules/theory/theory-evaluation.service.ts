@@ -85,6 +85,7 @@ export class TheoryEvaluationService {
     const prompt = currentTheoryEvaluatorPrompt.buildPrompt({
       question: answer.questionText,
       answer: answer.userAnswer,
+      referenceSource: answer.session.mode === 'pdf' ? 'document' : 'question-bank',
       // PDF question ids are not in the question bank; their answers live on the session.
       referenceAnswer:
         answer.session.mode === 'pdf'

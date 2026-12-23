@@ -74,8 +74,14 @@ export class PaymentRefundAccessService {
     const remote = subscription.razorpaySubscriptionId
       ? await this.provider.fetchSubscription(subscription.razorpaySubscriptionId)
       : undefined;
-    const start = epochDate(remote?.current_start) ?? subscription.currentStart;
-    const end = epochDate(remote?.current_end) ?? subscription.currentEnd;
+    let start = epochDate(remote?.current_start) ?? subscription.currentStart;
+    let end = epochDate(remote?.current_end) ?? subscription.currentEnd;
+    // An earlier attempt may have cancelled it and failed before recording that; the provider
+    // can then report the period as cut short, so our own dates still count.
+    if (remote && ENDED_AT_PROVIDER.includes(normalizeProviderStatus(remote.status))) {
+      start = subscription.currentStart ?? start;
+      end = subscription.currentEnd ?? end;
+    }
     // Without dates nothing can be ruled out: fail, so the refund stays open and is retried.
     if (!start || !end) throw new Error('Cannot tell which period the refunded charge paid for');
     return end > new Date() && chargedAt.getTime() >= start.getTime() - PERIOD_CHARGE_MARGIN_MS;
