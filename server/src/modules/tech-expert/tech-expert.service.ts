@@ -67,7 +67,7 @@ export class TechExpertService {
       const response = await chatWithFailover(
         async (provider, signal) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
-          let charged = false;
+          spentTokens += attemptEstimate;
           try {
             const generated = await agent.generate(JSON.stringify({ question: providerQuestion }), {
               model: getModel(provider),
@@ -82,12 +82,10 @@ export class TechExpertService {
               structuredOutput: { schema: techAnswerSchema, jsonPromptInjection: true },
             });
             const usage = await readTotalTokens(generated.usage);
-            spentTokens += usage === undefined ? attemptEstimate : usage + budget.guardTokens;
-            charged = true;
+            if (usage !== undefined) spentTokens += usage + budget.guardTokens - attemptEstimate;
             if (!generated.object) throw new Error('No structured answer was returned');
             return generated;
           } catch (error) {
-            if (!charged) spentTokens += attemptEstimate;
             if (injectionDetected) throw new PromptInjectionBlockedError();
             throw error;
           }
@@ -140,7 +138,7 @@ export class TechExpertService {
 
     try {
       const chunks = streamWithFailover(
-        async (provider) => {
+        async (provider, attemptSignal) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
           attempts += 1;
           try {
@@ -152,8 +150,12 @@ export class TechExpertService {
                   if (flagged) injectionDetected = true;
                 }),
               ],
-              ...(abortSignal ? { abortSignal } : {}),
+              abortSignal: abortSignal
+                ? AbortSignal.any([abortSignal, attemptSignal])
+                : attemptSignal,
             });
+            // An abandoned attempt must not overwrite the live one's usage.
+            attemptSignal.throwIfAborted();
             streamUsage = result.usage;
             return result.textStream;
           } catch (error) {

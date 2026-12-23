@@ -91,7 +91,7 @@ describe('StudyChatModelService', () => {
     ).inputProcessors[0];
     processor?.onDetection?.({ flagged: false });
     expect(metrics.recordProviderFailover).toHaveBeenCalledWith('nvidia', 'groq');
-    expect(tokenBudget.reserve).toHaveBeenCalledWith('clerk-user-1', expect.any(String), 2_316);
+    expect(tokenBudget.reserve).toHaveBeenCalledWith('clerk-user-1', expect.any(String), 4_632);
     expect(tokenBudget.settle).toHaveBeenCalledWith(
       expect.objectContaining({ reservationKey: 'reservation-1' }),
       627
@@ -198,6 +198,23 @@ describe('StudyChatModelService', () => {
     expect(logger.warn).toHaveBeenCalledOnce();
   });
 
+  it('should charge for the failed attempt as well as the one that answered', async () => {
+    chatWithFailover.mockImplementationOnce(async (call) => {
+      await expect(call('nvidia', new AbortController().signal)).rejects.toThrow();
+      return call('groq', new AbortController().signal);
+    });
+    agent.generate
+      .mockResolvedValueOnce({ text: '   ' })
+      .mockResolvedValueOnce({ text: 'Second answer', usage: { totalTokens: 100 } });
+
+    await service.generateReply('clerk-user-1', [{ role: 'user', content: 'Explain queues' }]);
+
+    const reserved = tokenBudget.reserve.mock.calls[0]?.[2] as number;
+    const settled = tokenBudget.settle.mock.calls[0]?.[1] as number;
+    expect(settled).toBeGreaterThan(reserved / 2);
+    expect(settled).toBeLessThanOrEqual(reserved);
+  });
+
   it('tries the fallback provider when the primary returns an empty response', async () => {
     agent.generate
       .mockResolvedValueOnce({ text: '   ' })
@@ -273,7 +290,7 @@ describe('StudyChatModelService', () => {
 
     await service.generateReply('clerk-user-1', [message]);
 
-    expect(tokenBudget.reserve).toHaveBeenCalledWith('clerk-user-1', expect.any(String), 2_313);
+    expect(tokenBudget.reserve).toHaveBeenCalledWith('clerk-user-1', expect.any(String), 4_626);
   });
 
   it('keeps the reserved allowance and warns when settling fails', async () => {

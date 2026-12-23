@@ -19,6 +19,9 @@ import {
 } from '@/mastra/prompt-injection-guard.js';
 import type { StudyChatPromptMessage } from './study-chat.types.js';
 
+// One per provider: failover makes a second billed call.
+const MAX_ATTEMPTS = 2;
+
 export const STUDY_COACH_AGENT = Symbol('STUDY_COACH_AGENT');
 
 @Injectable()
@@ -62,7 +65,11 @@ export class StudyChatModelService {
       1_500 +
       256 +
       guardTokenAllowance;
-    const reservation = await this.tokenBudget.reserve(clerkUserId, randomUUID(), estimatedTokens);
+    const reservation = await this.tokenBudget.reserve(
+      clerkUserId,
+      randomUUID(),
+      estimatedTokens * MAX_ATTEMPTS
+    );
     if (!reservation.allowed) {
       throw new HttpException(
         { message: AI_TOKEN_BUDGET_REACHED, code: ERROR_CODES.AI_TOKEN_BUDGET },
@@ -71,11 +78,13 @@ export class StudyChatModelService {
     }
 
     let injectionDetected = false;
+    let attempts = 0;
     let response: Awaited<ReturnType<typeof this.agent.generate>>;
     try {
       response = await chatWithFailover(
         async (provider, attemptSignal) => {
           if (injectionDetected) throw new PromptInjectionBlockedError();
+          attempts += 1;
           const generated = await this.agent.generate(providerMessages, {
             model: getModel(provider),
             inputProcessors: [
@@ -111,7 +120,9 @@ export class StudyChatModelService {
     }
     const actualTokens =
       ((await readTotalTokens(response.usage)) ?? estimatedTokens - guardTokenAllowance) +
-      guardTokenAllowance;
+      guardTokenAllowance +
+      // Every failed attempt was a billed call too.
+      Math.max(0, attempts - 1) * estimatedTokens;
     try {
       await this.tokenBudget.settle(reservation, actualTokens);
     } catch (error) {

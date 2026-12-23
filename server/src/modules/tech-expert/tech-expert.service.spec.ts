@@ -188,8 +188,8 @@ describe('TechExpertService', () => {
       JSON.stringify({ question: 'Explain REST' }),
       expect.objectContaining({
         model: expect.any(Object),
-        abortSignal,
         inputProcessors: [expect.objectContaining({ id: 'prompt-injection-detector' })],
+        abortSignal: expect.any(AbortSignal),
       })
     );
     expect(chunks).toEqual(['A useful ', 'answer.']);
@@ -347,5 +347,23 @@ describe('TechExpertService', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
 
     expect(budget.settle).toHaveBeenCalledWith({ allowed: true }, expect.any(Number));
+  });
+
+  it('should hand a stream attempt the time limit as well as the disconnect signal', async () => {
+    mockStream.mockResolvedValue({ textStream: streamChunks('answer') });
+    const client = new AbortController();
+
+    for await (const chunk of service.streamQuestion(
+      'user_1',
+      { question: 'Explain REST' },
+      client.signal
+    )) {
+      expect(chunk).toBeDefined();
+    }
+
+    const [, options] = mockStream.mock.calls[0] as [string, { abortSignal: AbortSignal }];
+    expect(options.abortSignal).not.toBe(client.signal);
+    client.abort();
+    expect(options.abortSignal.aborted).toBe(true);
   });
 });
