@@ -394,6 +394,7 @@ describe('SettingsPage', () => {
               statusCode: 503,
               message: 'Razorpay subscriptions are not configured on this server',
               error: 'Service Unavailable',
+              code: 'BILLING_NOT_CONFIGURED',
             },
             { status: 503 }
           );

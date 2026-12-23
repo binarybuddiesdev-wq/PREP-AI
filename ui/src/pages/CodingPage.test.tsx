@@ -438,13 +438,13 @@ describe('coding pages', () => {
   it('explains review quota exhaustion and does not offer an immediate retry', async () => {
     const user = userEvent.setup();
     const quotaError = new HTTPError(
-      new Response(null, { status: 409 }),
+      new Response(null, { status: 429 }),
       new Request(
         'http://api.test/api/v1/coding/session/session-one/executions/execution-one/review'
       ),
       {} as never
     );
-    quotaError.message = 'Daily AI code review limit reached';
+    Object.assign(quotaError, { data: { code: 'DAILY_REVIEW_LIMIT' } });
     queries.requestReview.mockRejectedValue(quotaError);
     queries.executionData = {
       id: 'execution-one',

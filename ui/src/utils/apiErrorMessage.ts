@@ -1,3 +1,6 @@
+import { ERROR_CODES } from '@/core';
+import { getApiErrorCode } from './getApiErrorCode';
+
 const TIMEOUT_ERROR = /timeout|timed out/i;
 const NETWORK_ERROR = /network error|failed to fetch|load failed|connection refused/i;
 
@@ -14,7 +17,7 @@ export const getApiErrorMessage = (error: unknown, action: string): string => {
   const status = getStatus(error);
   const originalMessage = error instanceof Error ? error.message.trim() : '';
 
-  if (/razorpay subscriptions are not configured/i.test(originalMessage)) {
+  if (getApiErrorCode(error) === ERROR_CODES.BILLING_NOT_CONFIGURED) {
     return 'Premium checkout is unavailable because Razorpay billing is not configured on this server.';
   }
 

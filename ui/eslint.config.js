@@ -70,6 +70,21 @@ export default tseslint.config(
     rules: { 'no-nested-ternary': 'error' },
   },
   {
+    // Server wording is for display; branching on it breaks silently when it is reworded.
+    files: ['src/{logic,utils,pages,components}/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "BinaryExpression[operator=/^[!=]==?$/] > MemberExpression[object.name=/([Ee]rror|^err$)/][property.name='message']",
+          message: 'Branch on getApiErrorCode() or getHttpStatus(), not on the message text.',
+        },
+      ],
+    },
+  },
+  {
     ignores: ['dist'],
   }
 );

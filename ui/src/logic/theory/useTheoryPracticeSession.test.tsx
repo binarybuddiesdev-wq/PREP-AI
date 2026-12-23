@@ -187,7 +187,7 @@ describe('useTheoryPracticeSession', () => {
       new Request('http://localhost/api/v1/theory/session/session-one/questions'),
       {} as never
     );
-    pendingError.message = 'PDF study questions are still being generated';
+    Object.assign(pendingError, { data: { code: 'PDF_QUESTIONS_PENDING' } });
     state.questionsError = pendingError;
     state.startMutation.mockResolvedValue({ ...session, mode: 'pdf' });
     const { result } = renderHook(() => useTheoryPracticeSession());

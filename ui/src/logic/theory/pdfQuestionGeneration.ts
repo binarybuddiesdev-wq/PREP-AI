@@ -1,8 +1,5 @@
-import { HTTPError } from 'ky';
-
-export const PDF_QUESTIONS_PENDING_MESSAGE = 'PDF study questions are still being generated';
+import { ERROR_CODES } from '@/core';
+import { getApiErrorCode } from '@/utils';
 
 export const isPdfQuestionGenerationPending = (error: unknown): boolean =>
-  error instanceof HTTPError &&
-  error.response.status === 409 &&
-  error.message === PDF_QUESTIONS_PENDING_MESSAGE;
+  getApiErrorCode(error) === ERROR_CODES.PDF_QUESTIONS_PENDING;

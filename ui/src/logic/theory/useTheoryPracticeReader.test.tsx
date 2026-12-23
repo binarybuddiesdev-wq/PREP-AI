@@ -116,7 +116,7 @@ describe('theory practice readers', () => {
       new Request('http://localhost/api/v1/theory/session/session-one/questions'),
       {} as never
     );
-    pendingError.message = 'PDF study questions are still being generated';
+    Object.assign(pendingError, { data: { code: 'PDF_QUESTIONS_PENDING' } });
     vi.mocked(getTheorySessionQuestions)
       .mockRejectedValueOnce(pendingError)
       .mockResolvedValueOnce(envelope([]));

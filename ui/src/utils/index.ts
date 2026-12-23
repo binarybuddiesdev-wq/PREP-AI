@@ -14,3 +14,4 @@ export { createIdempotencyKey } from './createIdempotencyKey';
 export { getApiErrorMessage } from './apiErrorMessage';
 export { getCodingFilename } from './getCodingFilename';
 export { getScoreMark, getScoreToneClass } from './scoreTone';
+export { getApiErrorCode } from './getApiErrorCode';

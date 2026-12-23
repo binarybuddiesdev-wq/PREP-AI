@@ -66,7 +66,9 @@ describe('getApiErrorMessage', () => {
   it('turns missing Razorpay configuration into an actionable checkout message', () => {
     expect(
       getApiErrorMessage(
-        httpError(503, 'Razorpay subscriptions are not configured on this server'),
+        Object.assign(httpError(503, 'Razorpay subscriptions are not configured on this server'), {
+          data: { code: 'BILLING_NOT_CONFIGURED' },
+        }),
         'start checkout'
       )
     ).toBe(
