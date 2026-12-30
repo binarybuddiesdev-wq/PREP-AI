@@ -39,8 +39,8 @@ importers:
         specifier: ^5.2.0
         version: 5.2.0(eslint@10.14.0(jiti@2.6.1))
       globals:
-        specifier: ^15.15.0
-        version: 15.15.0
+        specifier: ^17.15.1
+        version: 17.15.1
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -1014,8 +1014,8 @@ packages:
     resolution: {integrity: sha512-wHTUcDUoZ1H5/0iVqEudYW4/kAlN5cZ3j/bXn0Dpbizl9iaUVeWSHqiOjsgk6OW2bkLclbBjzewBz6weQ1zA2Q==}
     engines: {node: '>=18'}
 
-  globals@15.15.0:
-    resolution: {integrity: sha512-7ACyT3wmyp3I61S4fG682L0VA2RGD9otkqGJIwNUMF1SWUombIIk+af1unuDYgMm082aHYwD+mzJvv9Iu8dsgg==}
+  globals@17.15.1:
+    resolution: {integrity: sha512-F38EYmQkyFjZRJYF47oJBW7OrGX7bwqDeMJVty5FjcsaP7yxt32w+cx+4unNrLBwfkGTiyDu1S+cHj+/ZL+7gQ==}
     engines: {node: '>=18'}
 
   globby@14.0.2:
@@ -3078,7 +3078,7 @@ snapshots:
     dependencies:
       ini: 4.1.1
 
-  globals@15.15.0: {}
+  globals@17.15.1: {}
 
   globby@14.0.2:
     dependencies:
